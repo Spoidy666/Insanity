@@ -21,8 +21,13 @@ class _HomeBalanceContainerState extends State<HomeBalanceContainer>
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<TransactionBloc, TransactionState>(
+      buildWhen: (prev, next) =>
+          prev is! TransactionLoaded ||
+          next is! TransactionLoaded ||
+          prev.totals != next.totals ||
+          prev.refreshFailed != next.refreshFailed,
       builder: (context, state) {
-        if (state is! TransactionLoaded) {
+        if (state is! TransactionLoaded || state.refreshFailed) {
           return const SizedBox.shrink();
         }
 
@@ -30,11 +35,7 @@ class _HomeBalanceContainerState extends State<HomeBalanceContainer>
           builder: (context, currency) {
             final total = state.cash + state.card + state.upi;
 
-            final formatter = NumberFormat.currency(
-              locale: currency.locale,
-              symbol: currency.symbol,
-              decimalDigits: currency.decimalDigits,
-            );
+            final formatter = currency.moneyFormat();
 
             return GestureDetector(
               onTap: () => setState(() => expanded = !expanded),

@@ -1,3 +1,5 @@
+import '../../Theme/theme.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:iconsax/iconsax.dart';
@@ -40,15 +42,17 @@ class CustomDrawer extends StatelessWidget {
                     height: 70,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
-                      color: const Color.fromARGB(255, 7, 51, 126),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.drawerTitleBackground,
                     ),
-                    child: const Center(
+                    child: Center(
                       child: Text(
                         "Insanity",
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                          color: Theme.of(context).colorScheme.tertiary,
                         ),
                       ),
                     ),
@@ -64,35 +68,40 @@ class CustomDrawer extends StatelessWidget {
                           CustomDrawerButton(
                             name: "Home",
                             onTap: () => onItemTap(0),
-                            isActive: currentIndex == 0,
+                            isActive:
+                                activeOverlay == null && currentIndex == 0,
                             i: Iconsax.home_2,
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(
                             name: "Wallet",
                             onTap: () => onItemTap(1),
-                            isActive: currentIndex == 1,
+                            isActive:
+                                activeOverlay == null && currentIndex == 1,
                             i: Iconsax.wallet,
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(
                             name: "Expenses",
                             onTap: () => onItemTap(2),
-                            isActive: currentIndex == 2,
+                            isActive:
+                                activeOverlay == null && currentIndex == 2,
                             i: Iconsax.money,
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(
                             name: "Savings",
                             onTap: () => onItemTap(3),
-                            isActive: currentIndex == 3,
+                            isActive:
+                                activeOverlay == null && currentIndex == 3,
                             i: Iconsax.wallet_money,
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(
                             name: "Plan",
                             onTap: () => onItemTap(4),
-                            isActive: currentIndex == 4,
+                            isActive:
+                                activeOverlay == null && currentIndex == 4,
                             i: Iconsax.graph,
                           ),
                           const SizedBox(height: 10),
@@ -141,6 +150,7 @@ class CustomDrawer extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: CustomIconButtonOne(
+                      isActive: activeOverlay == OverlayPage.settings,
                       icon: Iconsax.setting_24,
                       onTap: () {
                         onOverlayNavigate(OverlayPage.settings);
@@ -182,124 +192,163 @@ class DrawerScaffold extends StatefulWidget {
 class DrawerScaffoldState extends State<DrawerScaffold>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  late final Animation<double> _animation;
+  bool _targetOpen = false;
+  bool _interrupted = false;
 
-  final double maxSlide = 180;
+  static const double _travel = 180;
+  static const double _corner = 30;
+  static const double _frequency = 22;
+  static const _spring = SpringDescription(
+    mass: 1,
+    stiffness: _frequency * _frequency,
+    damping: 2 * _frequency,
+  );
+  final _visible = ValueNotifier(false);
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
+    _controller = AnimationController(vsync: this)
+      ..addListener(_syncVisibility);
+  }
 
-    _animation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeInOutCubic,
+  void _syncVisibility() {
+    _visible.value = _controller.value > 0;
+  }
+
+  void toggleDrawer() => _settle(!_targetOpen);
+
+  void _settle(bool open, [double velocity = 0]) {
+    _interrupted = false;
+    _targetOpen = open;
+    final target = open ? 1.0 : 0.0;
+    final distance = (target - _controller.value).abs();
+    if (distance == 0 || MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = target;
+      return;
+    }
+
+    // Start from the release speed. A critical spring settles without bouncing.
+    // Bound its speed by the remaining travel to avoid hitting the stop early.
+    final limit = _frequency * distance;
+    final speed = (velocity / _travel).clamp(-limit, limit);
+    _controller.animateWith(
+      ScrollSpringSimulation(
+        _spring,
+        _controller.value,
+        target,
+        speed,
+        tolerance: const Tolerance(distance: .0005, velocity: .02),
+      ),
     );
   }
 
-  void toggleDrawer() =>
-      _controller.isDismissed ? _controller.forward() : _controller.reverse();
-
   void _onDragUpdate(DragUpdateDetails details) {
-    _controller.value = (_controller.value + details.primaryDelta! / maxSlide)
-        .clamp(0.0, 1.0);
+    // AnimationController clamps its value. Keep the drag itself linear.
+    _controller.value += details.delta.dx / _travel;
   }
 
   void _onDragEnd(DragEndDetails details) {
     final velocity = details.velocity.pixelsPerSecond.dx;
+    _settle(
+      velocity.abs() > 300 ? velocity > 0 : _controller.value > 0.4,
+      velocity,
+    );
+  }
 
-    if (velocity.abs() > 500) {
-      if (velocity > 0) {
-        _controller.forward();
-      } else {
-        _controller.reverse();
-      }
+  void _onDragCancel() {
+    // A vertical scroll can also cancel the horizontal recognizer.
+    if (_interrupted) {
+      _settle(_targetOpen);
       return;
     }
-
-    if (_controller.value > 0.2) {
-      _controller.forward();
-    } else {
-      _controller.reverse();
+    if (!_controller.isAnimating &&
+        _controller.value > 0 &&
+        _controller.value < 1) {
+      _settle(_controller.value > 0.4);
     }
   }
 
   void navigateTo(int index) {
     widget.onNavigate(index);
-    toggleDrawer();
+    _settle(false);
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _visible.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final drawerContent = RepaintBoundary(
-      child: CustomDrawer(
-        onItemTap: navigateTo,
-        currentIndex: widget.currentIndex,
-        onOverlayNavigate: overlayNavigate,
-        activeOverlay: widget.activeOverlay,
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final menu = RepaintBoundary(
+      child: BackdropGroup(
+        child: CustomDrawer(
+          onItemTap: navigateTo,
+          currentIndex: widget.currentIndex,
+          onOverlayNavigate: overlayNavigate,
+          activeOverlay: widget.activeOverlay,
+        ),
       ),
     );
-
-    final mainContent = RepaintBoundary(child: widget.child);
+    final page = RepaintBoundary(child: widget.child);
 
     return GestureDetector(
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragDown: (_) {
+        // Catch the panel at touch-down, before the drag threshold is crossed.
+        if (_controller.isAnimating) {
+          _interrupted = true;
+          _controller.stop();
+        }
+      },
+      onHorizontalDragStart: (_) {
+        _interrupted = false;
+        _controller.stop();
+      },
+      onHorizontalDragCancel: _onDragCancel,
       onHorizontalDragUpdate: _onDragUpdate,
       onHorizontalDragEnd: _onDragEnd,
-      child: Stack(
+      child: Flow(
+        delegate: _DrawerMotion(_controller, _travel, _corner, reduceMotion),
         children: [
-          AnimatedBuilder(
-            animation: _animation,
-            child: drawerContent,
-            builder: (context, child) {
-              return Opacity(
-                opacity: 0.7 + (0.3 * _animation.value),
-                child: Transform(
-                  alignment: Alignment.centerLeft,
-                  transform: Matrix4.identity()
-                    ..translate(-60 * (1 - _animation.value))
-                    ..scale(0.95 + (0.05 * _animation.value), 1.0),
-                  child: child,
-                ),
-              );
-            },
+          ValueListenableBuilder<bool>(
+            valueListenable: _visible,
+            child: CustomPaint(
+              foregroundPainter: _DrawerShade(_controller, menu: true),
+              child: menu,
+            ),
+            builder: (context, visible, child) => ExcludeSemantics(
+              excluding: !visible,
+              child: TickerMode(enabled: visible, child: child!),
+            ),
           ),
-          AnimatedBuilder(
-            animation: _animation,
-            child: mainContent,
-            builder: (context, child) {
-              final slide = maxSlide * _animation.value;
-              final radius = 30 * _animation.value;
-              final overlayAlpha = 0.60 * _animation.value;
-
-              return Transform(
-                alignment: Alignment.centerLeft,
-                transform: Matrix4.identity()..translate(slide),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius),
-                  child: Stack(
-                    children: [
-                      child!,
-                      if (_animation.value > 0)
-                        GestureDetector(
-                          onTap: toggleDrawer,
-                          child: Container(
-                            color: Colors.black.withValues(alpha: overlayAlpha),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
+          ClipRRect(
+            clipper: _PageCorners(_controller, _corner),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _visible,
+              child: page,
+              builder: (context, visible, child) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  ExcludeSemantics(excluding: visible, child: child!),
+                  if (visible)
+                    Semantics(
+                      label: MaterialLocalizations.of(
+                        context,
+                      ).modalBarrierDismissLabel,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _settle(false),
+                        child: CustomPaint(painter: _DrawerShade(_controller)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -308,6 +357,90 @@ class DrawerScaffoldState extends State<DrawerScaffold>
 
   void overlayNavigate(OverlayPage page) {
     widget.onOverlayNavigate(page);
-    _controller.reverse();
+    _settle(false);
   }
+}
+
+/// Flow updates the painted positions and hit tests without rebuilding the
+/// menu or page on each pointer event. Only the exposed strip needs a menu.
+class _DrawerMotion extends FlowDelegate {
+  _DrawerMotion(this.progress, this.travel, this.corner, this.reduceMotion)
+    : super(repaint: progress);
+  final Animation<double> progress;
+  final double travel, corner;
+  final bool reduceMotion;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) {
+    return BoxConstraints.tightFor(
+      width: i == 0
+          ? (travel + corner).clamp(0.0, constraints.maxWidth)
+          : constraints.maxWidth,
+      height: constraints.maxHeight,
+    );
+  }
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final t = progress.value;
+    if (t > 0) {
+      final shift = reduceMotion ? 0.0 : (t - 1) * travel * .5;
+      context.paintChild(0, transform: Matrix4.translationValues(shift, 0, 0));
+    }
+    context.paintChild(
+      1,
+      transform: Matrix4.translationValues(travel * t, 0, 0),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_DrawerMotion old) =>
+      old.travel != travel || old.corner != corner;
+  @override
+  bool shouldRepaint(_DrawerMotion old) =>
+      old.progress != progress ||
+      old.reduceMotion != reduceMotion ||
+      shouldRelayout(old);
+}
+
+class _PageCorners extends CustomClipper<RRect> {
+  _PageCorners(this.progress, this.radius) : super(reclip: progress);
+  final Animation<double> progress;
+  final double radius;
+  @override
+  RRect getClip(Size size) {
+    final corner = Radius.circular(radius * progress.value);
+    return RRect.fromRectAndCorners(
+      Offset.zero & size,
+      topLeft: corner,
+      bottomLeft: corner,
+    );
+  }
+
+  @override
+  bool shouldReclip(_PageCorners old) =>
+      old.progress != progress || old.radius != radius;
+}
+
+/// A flat scrim replaces the old opacity layer over the entire drawer.
+class _DrawerShade extends CustomPainter {
+  _DrawerShade(this.progress, {this.menu = false}) : super(repaint: progress);
+  final Animation<double> progress;
+  final bool menu;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final alpha = menu ? (1 - progress.value) * .35 : progress.value * .55;
+    if (alpha > 0) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = Colors.black.withValues(alpha: alpha),
+      );
+    }
+  }
+
+  @override
+  bool? hitTest(Offset position) => false;
+  @override
+  bool shouldRepaint(_DrawerShade old) =>
+      old.progress != progress || old.menu != menu;
 }

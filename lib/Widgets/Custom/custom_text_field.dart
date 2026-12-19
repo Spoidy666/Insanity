@@ -1,3 +1,4 @@
+import '../../Theme/theme.dart';
 import 'package:flutter/material.dart';
 
 class CustomTextField extends StatelessWidget {
@@ -19,24 +20,36 @@ class CustomTextField extends StatelessWidget {
 
       keyboardType: keyType,
       controller: controller,
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: Theme.of(context).colorScheme.tertiary),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: Theme.of(context).colorScheme.secondary,
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: Theme.of(context).colorScheme.tertiary,
-            width: 2,
-          ),
-        ),
-      ),
+      decoration: formDecoration(context, label),
     );
   }
+}
+
+InputDecoration formDecoration(
+  BuildContext context,
+  String label, {
+  bool dropdown = false,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  final muted = TextStyle(color: colors.fieldHint);
+  final outline = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(10),
+    borderSide: BorderSide(color: colors.fieldOutline),
+  );
+  return InputDecoration(
+    labelText: label,
+    contentPadding: dropdown ? const EdgeInsets.all(14) : null,
+    hintStyle: muted,
+    labelStyle: muted,
+    floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+      (states) => states.contains(WidgetState.focused)
+          ? TextStyle(color: colors.tertiary)
+          : muted,
+    ),
+    border: outline,
+    enabledBorder: outline,
+    focusedBorder: outline.copyWith(
+      borderSide: BorderSide(color: colors.tertiary, width: 2),
+    ),
+  );
 }

@@ -33,169 +33,139 @@ class ChangeAccentColor extends ThemeEvent {
   List<Object?> get props => [color];
 }
 
-/// =========================
-/// STATE
-/// =========================
-
-class ThemeState extends Equatable {
-  final bool isDark;
-  final Color accentColor;
-  final bool useAccent;
-
-  const ThemeState({
-    required this.isDark,
-    required this.accentColor,
-    required this.useAccent,
-  });
-  ThemeData get themeData {
-    final baseTheme = isDark ? darkmode : lightmode;
-
-    if (!useAccent) return baseTheme;
-
-    return baseTheme.copyWith(
-      colorScheme: baseTheme.colorScheme.copyWith(
-        tertiary: accentColor,
-        secondary: accentColor.withValues(alpha: 0.4),
-      ),
-    );
-  }
-
-  Color complementary(Color color) {
-    final hsl = HSLColor.fromColor(color);
-    final newHue = (hsl.hue + 180) % 360;
-    return hsl.withHue(newHue).toColor();
-  }
-
+class ApplyPalette extends ThemeEvent {
+  final PaletteSettings settings;
+  final bool linked;
+  const ApplyPalette(this.settings, this.linked);
   @override
-  List<Object?> get props => [isDark, accentColor, useAccent];
+  List<Object?> get props => [settings, linked];
 }
 
-/// =========================
-/// BLOC
-/// =========================
+class ThemeState extends Equatable {
+  static const defaults = (
+    seed: Color(0xff2196f3),
+    enabled: false,
+    tint: .68,
+    black: false,
+  );
+  final bool isDark, linked;
+  final PaletteSettings light, dark;
+  const ThemeState({
+    this.isDark = false,
+    this.linked = true,
+    this.light = defaults,
+    this.dark = defaults,
+  });
+  PaletteSettings get current => isDark ? dark : light;
+  Color get accentColor => current.seed;
+  bool get useAccent => current.enabled;
+  ThemeData get themeData => InsanityTheme.resolve(isDark, current);
+  @override
+  List<Object?> get props => [isDark, linked, light, dark];
+
+  factory ThemeState.read(SharedPreferences prefs) {
+    PaletteSettings readMode(String mode) => (
+      seed: Color(
+        prefs.getInt('accentColor.$mode') ??
+            prefs.getInt('accentColor') ??
+            defaults.seed.toARGB32(),
+      ),
+      enabled:
+          prefs.getBool('useAccent.$mode') ??
+          prefs.getBool('useAccent') ??
+          false,
+      tint: (prefs.getDouble('surfaceTint.$mode') ?? defaults.tint).clamp(
+        0.0,
+        1.0,
+      ),
+      black: prefs.getBool('amoledBlack') ?? false,
+    );
+    return ThemeState(
+      isDark: prefs.getBool('isDarkMode') ?? false,
+      linked: prefs.getBool('linkPalettes') ?? true,
+      light: readMode('light'),
+      dark: readMode('dark'),
+    );
+  }
+}
 
 class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
-  static const _themeKey = 'isDarkMode';
-  static const _accentKey = 'accentColor';
-  static const _useAccentKey = 'useAccent';
-
-  ThemeBloc()
+  ThemeBloc({SharedPreferences? preferences})
     : super(
-        const ThemeState(
-          isDark: false,
-          accentColor: Colors.blue,
-          useAccent: false,
-        ),
+        preferences == null ? const ThemeState() : ThemeState.read(preferences),
       ) {
-    on<LoadTheme>(_onLoadTheme);
-    on<ToggleTheme>(_onToggleTheme);
-    on<EnableDarkMode>(_onEnableDarkMode);
-    on<EnableLightMode>(_onEnableLightMode);
-    on<ToggleAccent>(_onToggleAccent);
-    on<ChangeAccentColor>(_onChangeAccentColor);
-
-    add(LoadTheme());
-  }
-
-  Future<void> _onLoadTheme(LoadTheme event, Emitter<ThemeState> emit) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    emit(
-      ThemeState(
-        isDark: prefs.getBool(_themeKey) ?? false,
-        accentColor: Color(prefs.getInt(_accentKey) ?? Colors.blue.value),
-        useAccent: prefs.getBool(_useAccentKey) ?? false,
-      ),
+    on<ThemeEvent>(
+      _handle,
+      transformer: (events, mapper) => events.asyncExpand(mapper),
     );
+    if (preferences == null) add(LoadTheme());
   }
 
-  Future<void> _onToggleTheme(
-    ToggleTheme event,
-    Emitter<ThemeState> emit,
-  ) async {
+  Future<void> _handle(ThemeEvent event, Emitter<ThemeState> emit) async {
     final prefs = await SharedPreferences.getInstance();
-
-    final newIsDark = !state.isDark;
-
-    emit(
-      ThemeState(
-        isDark: newIsDark,
-        accentColor: state.accentColor,
-        useAccent: state.useAccent,
-      ),
-    );
-
-    await prefs.setBool(_themeKey, newIsDark);
-  }
-
-  Future<void> _onEnableDarkMode(
-    EnableDarkMode event,
-    Emitter<ThemeState> emit,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    emit(
-      ThemeState(
-        isDark: true,
-        accentColor: state.accentColor,
-        useAccent: state.useAccent,
-      ),
-    );
-
-    await prefs.setBool(_themeKey, true);
-  }
-
-  Future<void> _onEnableLightMode(
-    EnableLightMode event,
-    Emitter<ThemeState> emit,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    emit(
-      ThemeState(
-        isDark: false,
-        accentColor: state.accentColor,
-        useAccent: state.useAccent,
-      ),
-    );
-
-    await prefs.setBool(_themeKey, false);
-  }
-
-  Future<void> _onToggleAccent(
-    ToggleAccent event,
-    Emitter<ThemeState> emit,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    final newValue = !state.useAccent;
+    if (event is LoadTheme) {
+      emit(ThemeState.read(prefs));
+      return;
+    }
+    if (event is ToggleTheme ||
+        event is EnableDarkMode ||
+        event is EnableLightMode) {
+      final dark = event is ToggleTheme
+          ? !state.isDark
+          : event is EnableDarkMode;
+      emit(
+        ThemeState(
+          isDark: dark,
+          linked: state.linked,
+          light: state.light,
+          dark: state.dark,
+        ),
+      );
+      await prefs.setBool('isDarkMode', dark);
+      return;
+    }
+    final prior = state.current;
+    final linked = event is ApplyPalette ? event.linked : state.linked;
+    final next = event is ApplyPalette
+        ? event.settings
+        : (
+            seed: event is ChangeAccentColor ? event.color : prior.seed,
+            enabled: event is ToggleAccent ? !prior.enabled : true,
+            tint: prior.tint,
+            black: prior.black,
+          );
+    PaletteSettings updated(PaletteSettings old, bool active) {
+      if (!linked && !active) {
+        return (
+          seed: old.seed,
+          enabled: old.enabled,
+          tint: old.tint,
+          black: next.black,
+        );
+      }
+      return next;
+    }
 
     emit(
       ThemeState(
         isDark: state.isDark,
-        accentColor: state.accentColor,
-        useAccent: newValue,
+        linked: linked,
+        light: updated(state.light, !state.isDark),
+        dark: updated(state.dark, state.isDark),
       ),
     );
-
-    await prefs.setBool(_useAccentKey, newValue);
-  }
-
-  Future<void> _onChangeAccentColor(
-    ChangeAccentColor event,
-    Emitter<ThemeState> emit,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    emit(
-      ThemeState(
-        isDark: state.isDark,
-        accentColor: event.color,
-        useAccent: true,
-      ),
-    );
-
-    await prefs.setInt(_accentKey, event.color.value);
-    await prefs.setBool(_useAccentKey, true);
+    await prefs.setBool('linkPalettes', linked);
+    await prefs.setBool('amoledBlack', next.black);
+    for (final (mode, palette) in [
+      ('light', state.light),
+      ('dark', state.dark),
+    ]) {
+      await prefs.setInt('accentColor.$mode', palette.seed.toARGB32());
+      await prefs.setBool('useAccent.$mode', palette.enabled);
+      await prefs.setDouble('surfaceTint.$mode', palette.tint);
+    }
+    // Keep the previous picker compatible if the user goes back to an older build.
+    await prefs.setInt('accentColor', next.seed.toARGB32());
+    await prefs.setBool('useAccent', next.enabled);
   }
 }

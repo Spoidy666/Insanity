@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:iconsax/iconsax.dart';
-import 'package:intl/intl.dart';
 import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_bold_text.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_scroll_physics.dart';
@@ -167,7 +166,7 @@ class _AddSavingSheetState extends State<AddSavingSheet> {
             decoration: InputDecoration(
               labelText: "Goal Title",
               filled: true,
-              fillColor: Theme.of(context).colorScheme.primary,
+              fillColor: Theme.of(context).colorScheme.surfaceContainer,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
@@ -181,7 +180,7 @@ class _AddSavingSheetState extends State<AddSavingSheet> {
             decoration: InputDecoration(
               labelText: "Target Amount",
               filled: true,
-              fillColor: Theme.of(context).colorScheme.primary,
+              fillColor: Theme.of(context).colorScheme.surfaceContainer,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
@@ -208,7 +207,7 @@ class _AddSavingSheetState extends State<AddSavingSheet> {
                     decoration: BoxDecoration(
                       color: isSelected
                           ? _selectedColor.withValues(alpha: 0.2)
-                          : Theme.of(context).colorScheme.primary,
+                          : Theme.of(context).colorScheme.surfaceContainer,
                       shape: BoxShape.circle,
                       border: isSelected
                           ? Border.all(color: _selectedColor, width: 2)
@@ -267,12 +266,12 @@ class _AddSavingSheetState extends State<AddSavingSheet> {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: const Text(
+              child: Text(
                 "Create Goal",
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onTertiary,
                 ),
               ),
             ),
@@ -302,11 +301,7 @@ class _SavingsPageState extends State<SavingsPage>
 
     return BlocBuilder<CurrencyCubit, AppCurrency>(
       builder: (context, currency) {
-        final formatter = NumberFormat.currency(
-          locale: currency.locale,
-          symbol: currency.symbol,
-          decimalDigits: currency.decimalDigits,
-        );
+        final formatter = currency.moneyFormat();
 
         return ValueListenableBuilder<List<SavingsGoal>>(
           valueListenable: dummyGoalsNotifier,
@@ -332,7 +327,7 @@ class _SavingsPageState extends State<SavingsPage>
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
                       child: Card(
-                        color: Theme.of(context).colorScheme.primary,
+                        color: Theme.of(context).colorScheme.surfaceContainer,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -441,7 +436,9 @@ class _SavingsPageState extends State<SavingsPage>
                           },
                           borderRadius: BorderRadius.circular(12),
                           child: Card(
-                            color: Theme.of(context).colorScheme.primary,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainer,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),

@@ -3,13 +3,17 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
 late Database _db;
+Database get ledgerDatabase => _db;
+Future<List<Map<String, Object?>>>? _categories;
+void invalidateCategories() => _categories = null;
+
 Future<void> initializeDatabase() async {
   final dbPath = await getDatabasesPath();
   final path = join(dbPath, 'transaction.db');
 
   _db = await openDatabase(
     path,
-    version: 3,
+    version: 4,
     onConfigure: (db) async {
       await db.execute('PRAGMA foreign_keys = ON');
     },
@@ -76,16 +80,19 @@ Future<void> initializeDatabase() async {
         await db.execute(
           'ALTER TABLE transactions_new RENAME TO transactions;',
         );
-
-        await _createIndexes(db);
       }
+      if (oldVersion < 4) await _createIndexes(db);
     },
   );
 }
 
 Future<void> _createIndexes(Database db) async {
   await db.execute(
-    'CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(transaction_timestamp);',
+    'CREATE INDEX IF NOT EXISTS idx_ledger_order ON transactions(transaction_timestamp DESC,id DESC)',
+  );
+  await db.execute('DROP INDEX IF EXISTS idx_transactions_date');
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_ledger_type_order ON transactions(type,transaction_timestamp DESC,id DESC)',
   );
 
   await db.execute(
@@ -100,56 +107,57 @@ Future<void> _insertDefaultCategories(Database db) async {
   await db.insert('categories', {'id': 'uuid-salary', 'name': 'Salary'});
 }
 
-Future<List<Map<String, Object?>>> getAllTransactions() async {
-  return await _db.rawQuery(
-    'SELECT * FROM transactions ORDER BY transaction_timestamp DESC',
+Map<String, Object?> transactionRow(TransactionModel value) => {
+  'id': value.id,
+  'title': value.title,
+  'category_id': value.categoryId,
+  'notes': value.notes,
+  'amount': value.amount,
+  'type': value.type.name,
+  'method': value.method.name,
+  'transaction_timestamp': value.transactionTimestamp,
+  'created_at': value.createdAt,
+};
+Future<void> insertATransaction(TransactionModel value) async {
+  await _db.insert(
+    'transactions',
+    transactionRow(value),
+    conflictAlgorithm: ConflictAlgorithm.abort,
   );
 }
 
-Future<void> insertATransaction(TransactionModel value) async {
-  await _db.insert('transactions', {
-    'id': value.id,
-    'title': value.title,
-    'category_id': value.categoryId,
-    'notes': value.notes,
-    'amount': value.amount,
-    'type': value.type.name, // enum → String
-    'method': value.method.name, // enum → String
-    'transaction_timestamp': value.transactionTimestamp,
-    'created_at': value.createdAt,
-  }, conflictAlgorithm: ConflictAlgorithm.abort);
-  getAllTransactions();
+Future<List<Map<String, Object?>>> getAllCategories() {
+  return _categories ??= _readCategories();
 }
 
-Future<List<Map<String, Object?>>> getAllCategories() async {
-  return await _db.rawQuery('SELECT id, name FROM categories ORDER BY name');
+Future<List<Map<String, Object?>>> _readCategories() async {
+  try {
+    return await _db.rawQuery('SELECT id, name FROM categories ORDER BY name');
+  } catch (_) {
+    invalidateCategories();
+    rethrow;
+  }
 }
 
 Future<void> insertCategory(String name) async {
   final trimmedName = name.trim();
+  if (trimmedName.isEmpty) throw ArgumentError("Empty category");
   final normalizedName =
       trimmedName[0].toUpperCase() + trimmedName.substring(1).toLowerCase();
-
-  if (trimmedName.isEmpty) {
-    throw Exception('Category name cannot be empty');
-  }
 
   await _db.insert('categories', {
     'id':
         'uuid-${normalizedName.toLowerCase()}-${DateTime.now().millisecondsSinceEpoch}',
     'name': normalizedName,
   }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  invalidateCategories();
 }
 
 Future<Map<String, Object?>?> getCategoryByName(String name) async {
-  final result = await _db.query(
-    'categories',
-    where: 'name = ?',
-    whereArgs: [name.trim()],
-    limit: 1,
-  );
-
-  return result.isNotEmpty ? result.first : null;
+  final normalized = name.trim().toLowerCase();
+  return (await getAllCategories())
+      .where((row) => (row['name'] as String).toLowerCase() == normalized)
+      .firstOrNull;
 }
 
 Future<void> deleteTransaction(String transactionId) async {
@@ -173,47 +181,7 @@ Future<void> updateTransaction(TransactionModel value) async {
   );
 }
 
-Future<bool> transactionExists({
-  required String title,
-  required double amount,
-  required String categoryId,
-  required int timestamp,
-  required String type,
-  required String method,
-}) async {
-  final result = await _db.query(
-    'transactions',
-    where: '''
-      title = ? AND
-      amount = ? AND
-      category_id = ? AND
-      transaction_timestamp = ? AND
-      type = ? AND
-      method = ?
-    ''',
-    whereArgs: [title, amount, categoryId, timestamp, type, method],
-    limit: 1,
-  );
-
-  return result.isNotEmpty;
-}
-
-Future<List<Map<String, Object?>>> getTransactionsForExport() async {
-  return await _db.rawQuery('''
-    SELECT 
-      t.title,
-      IFNULL(c.name, 'Unknown') AS category, 
-      t.notes,
-      t.amount,
-      t.type,
-      t.method,
-      t.transaction_timestamp
-    FROM transactions t
-    LEFT JOIN categories c ON t.category_id = c.id
-    ORDER BY t.transaction_timestamp ASC
-  ''');
-}
-
 Future<void> deleteCategory(String categoryId) async {
   await _db.delete('categories', where: 'id = ?', whereArgs: [categoryId]);
+  invalidateCategories();
 }

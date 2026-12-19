@@ -68,7 +68,7 @@ class _NavItem {
                 size: isActive ? 27 : 24,
                 color: isActive
                     ? colorScheme.tertiary
-                    : colorScheme.onSurface.withOpacity(0.6),
+                    : colorScheme.onSurfaceVariant,
               ),
             ),
 
@@ -90,10 +90,11 @@ class _NavItem {
               duration: const Duration(milliseconds: 180),
               style: TextStyle(
                 fontSize: 11,
+                fontFamily: Theme.of(context).textTheme.labelSmall?.fontFamily,
                 fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
                 color: isActive
                     ? colorScheme.tertiary
-                    : colorScheme.onSurface.withOpacity(0.6),
+                    : colorScheme.onSurfaceVariant,
               ),
               child: Text(label),
             ),

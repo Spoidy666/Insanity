@@ -26,7 +26,7 @@ class AboutPage extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
-                  color: Theme.of(context).colorScheme.primary,
+                  color: Theme.of(context).colorScheme.surfaceContainer,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -118,7 +118,7 @@ class _AboutContainerState extends State<AboutContainer> {
         width: double.infinity,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          color: Theme.of(context).colorScheme.primary,
+          color: Theme.of(context).colorScheme.surfaceContainer,
         ),
         child: Column(
           children: [

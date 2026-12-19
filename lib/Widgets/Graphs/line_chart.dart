@@ -1,9 +1,9 @@
+import 'chart_data.dart';
+import '../../Database/ledger_queries.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+
 import 'package:intl/intl.dart';
-import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
-import 'package:spring_autumn/Bloc/transactions/transaction_state.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 
 class ExpenseLineChartCard extends StatelessWidget {
@@ -16,56 +16,7 @@ class ExpenseLineChartCard extends StatelessWidget {
     required this.month,
   });
 
-  Map<int, double> _buildLineChartData(
-    List<Map<String, Object?>> transactions,
-  ) {
-    final Map<int, double> data = {};
-
-    if (month != null) {
-      // Show daily data for a specific month
-      final daysInMonth = DateUtils.getDaysInMonth(month!.year, month!.month);
-
-      for (int i = 1; i <= daysInMonth; i++) {
-        data[i] = 0.0;
-      }
-
-      for (final tx in transactions) {
-        if (tx['type'] != type.name) continue;
-
-        final txDate = DateTime.fromMillisecondsSinceEpoch(
-          tx['transaction_timestamp'] as int,
-        );
-
-        if (txDate.year != month!.year || txDate.month != month!.month) {
-          continue;
-        }
-
-        final day = txDate.day;
-        final amount = (tx['amount'] as num).toDouble();
-        data[day] = (data[day] ?? 0) + amount;
-      }
-    } else {
-      // Show monthly data for all months
-      for (int i = 1; i <= 12; i++) {
-        data[i] = 0.0;
-      }
-
-      for (final tx in transactions) {
-        if (tx['type'] != type.name) continue;
-
-        final txDate = DateTime.fromMillisecondsSinceEpoch(
-          tx['transaction_timestamp'] as int,
-        );
-
-        final monthNum = txDate.month;
-        final amount = (tx['amount'] as num).toDouble();
-        data[monthNum] = (data[monthNum] ?? 0) + amount;
-      }
-    }
-
-    return data;
-  }
-
+  static final _compact = NumberFormat.compact();
   Widget _bottomTitleWidgets(double value, TitleMeta meta) {
     const style = TextStyle(fontWeight: FontWeight.bold, fontSize: 12);
 
@@ -105,7 +56,7 @@ class ExpenseLineChartCard extends StatelessWidget {
 
     if (value == 0 || value == maxY / 2 || value == maxY) {
       return Text(
-        NumberFormat.compact().format(value),
+        _compact.format(value),
         style: style,
         textAlign: TextAlign.left,
       );
@@ -115,14 +66,14 @@ class ExpenseLineChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<TransactionBloc, TransactionState>(
-      builder: (context, state) {
-        if (state is! TransactionLoaded) {
-          return const SizedBox.shrink();
-        }
-
-        final data = _buildLineChartData(state.transactions);
-
+    final scope = scopeFor(
+      type.name,
+      month == null ? null : DateFilter(month!, DateFilterMode.month),
+    );
+    return ChartData<Map<int, double>>(
+      key: ValueKey(scope),
+      load: (bloc) => bloc.series(scope),
+      builder: (data, _) {
         if (data.isEmpty || data.values.every((v) => v == 0)) {
           return const SizedBox.shrink();
         }
@@ -131,14 +82,15 @@ class ExpenseLineChartCard extends StatelessWidget {
         final minX = data.keys.reduce((a, b) => a < b ? a : b).toDouble();
         final maxX = data.keys.reduce((a, b) => a > b ? a : b).toDouble();
 
-        final spots =
-            data.entries.map((e) => FlSpot(e.key.toDouble(), e.value)).toList()
-              ..sort((a, b) => a.x.compareTo(b.x));
+        final spots = data.entries
+            .map((e) => FlSpot(e.key.toDouble(), e.value))
+            .toList();
 
+        final colors = Theme.of(context).colorScheme;
         final gradientColors = [
-          Theme.of(context).colorScheme.primary,
-          Theme.of(context).colorScheme.tertiary,
-          Theme.of(context).colorScheme.secondary,
+          colors.tertiary,
+          Color.lerp(colors.tertiary, colors.secondary, .45)!,
+          colors.secondary,
         ];
 
         return Container(
@@ -189,9 +141,7 @@ class ExpenseLineChartCard extends StatelessWidget {
                                 ),
                                 children: [
                                   TextSpan(
-                                    text: NumberFormat.compact().format(
-                                      flSpot.y,
-                                    ),
+                                    text: _compact.format(flSpot.y),
                                     style: TextStyle(
                                       color: Theme.of(
                                         context,

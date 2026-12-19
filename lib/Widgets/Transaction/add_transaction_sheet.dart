@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:iconsax/iconsax.dart';
+import 'transaction_controls.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
 import 'package:spring_autumn/Database/database_helper.dart';
@@ -104,73 +104,19 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
               ),
 
               const SizedBox(height: 10),
-              Center(
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: Type.values.map((t) {
-                    final isSelected = selectedType == t;
-
-                    return ChoiceChip(
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      checkmarkColor: Theme.of(context).colorScheme.surface,
-                      label: Text(
-                        t.name[0].toUpperCase() + t.name.substring(1),
-                        style: TextStyle(
-                          color: isSelected
-                              ? Theme.of(context).colorScheme.surface
-                              : Theme.of(context).colorScheme.tertiary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      selected: isSelected,
-
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(
-                          color: isSelected
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).colorScheme.tertiary,
-                        ),
-                      ),
-                      onSelected: (_) => setState(() => selectedType = t),
-                    );
-                  }).toList(),
-                ),
+              TransactionTypeSelector(
+                selectedType: selectedType,
+                onChanged: (t) => setState(() => selectedType = t),
               ),
-
               const SizedBox(height: 15),
               DropdownButtonFormField<Method>(
                 initialValue: selectedMethod,
                 borderRadius: BorderRadius.circular(12),
                 icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                decoration: InputDecoration(
-                  labelText: 'Payment Method',
-                  labelStyle: TextStyle(
-                    color: Theme.of(context).colorScheme.tertiary,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.secondary,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.tertiary,
-                      width: 1,
-                    ),
-                  ),
+                decoration: formDecoration(
+                  context,
+                  'Payment Method',
+                  dropdown: true,
                 ),
                 items: Method.values.map((m) {
                   return DropdownMenuItem<Method>(
@@ -189,32 +135,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                 initialValue: selectedCategory,
                 borderRadius: BorderRadius.circular(12),
                 icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                decoration: InputDecoration(
-                  labelText: 'Category',
-                  labelStyle: TextStyle(
-                    color: Theme.of(context).colorScheme.tertiary,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.secondary,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.tertiary,
-                      width: 1,
-                    ),
-                  ),
-                ),
+                decoration: formDecoration(context, 'Category', dropdown: true),
                 items: categories.map((c) {
                   return DropdownMenuItem<String>(
                     value: c['id'] as String,
@@ -262,41 +183,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
               ),
 
               const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Transaction Date'),
-                subtitle: Text(
-                  '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
-                ),
-                trailing: const Icon(Iconsax.calendar_edit),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: selectedDate,
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime.now(),
-                    builder: (context, child) {
-                      final theme = Theme.of(context);
-
-                      return Theme(
-                        data: theme.copyWith(
-                          colorScheme: theme.colorScheme,
-                          textButtonTheme: TextButtonThemeData(
-                            style: TextButton.styleFrom(
-                              foregroundColor: theme.colorScheme.tertiary,
-                            ),
-                          ),
-                        ),
-                        child: child!,
-                      );
-                    },
-                  );
-                  if (picked != null) {
-                    setState(() => selectedDate = picked);
-                  }
-                },
+              TransactionDateField(
+                selectedDate: selectedDate,
+                onChanged: (date) => setState(() => selectedDate = date),
               ),
-
               CustomTextField(
                 controller: notesController,
                 keyType: TextInputType.multiline,
@@ -370,8 +260,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       createdAt: DateTime.now().millisecondsSinceEpoch,
                     );
 
+                    final bloc = context.read<TransactionBloc>();
                     await insertATransaction(transaction);
-                    context.read<TransactionBloc>().add(TransactionAdded());
+                    if (!bloc.isClosed)
+                      bloc.add(TransactionAdded(transactionRow(transaction)));
+                    if (!context.mounted) return;
                     Navigator.pop(context);
                   },
                 ),
@@ -437,9 +330,7 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                 ),
               ),
               onPressed: () async {
-                final name =
-                    controller.text.trim()[0].toUpperCase() +
-                    controller.text.trim().substring(1);
+                final name = controller.text.trim();
 
                 if (name.isEmpty) {
                   CustomSnackbar.show(context, message: 'Enter category name');
@@ -449,7 +340,7 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                 await insertCategory(name);
 
                 final category = await getCategoryByName(name);
-                Navigator.pop(context, category?['id']);
+                if (context.mounted) Navigator.pop(context, category?['id']);
               },
               child: const Text(
                 'Save',

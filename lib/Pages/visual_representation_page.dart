@@ -193,20 +193,19 @@ class ChartsSection extends StatelessWidget {
           ),
         );
       },
-      child: SingleChildScrollView(
+      child: ListView.builder(
         physics: const BouncingScrollPhysicsModified(),
         key: ValueKey(
           '${type.name}-${dateFilter?.mode.name ?? "all"}-${dateFilter?.date.day ?? ""}-${dateFilter?.date.month ?? ""}-${dateFilter?.date.year ?? ""}',
         ),
-        child: Column(
-          children: [
-            ExpensePieChartCard(type: type, dateFilter: dateFilter),
-            const SizedBox(height: 40),
-            ExpenseBarChartCard(type: type, dateFilter: dateFilter),
-            const SizedBox(height: 40),
-            ExpenseLineChartCard(type: type, month: dateFilter?.date),
-            const SizedBox(height: 40),
-          ],
+        itemCount: 3,
+        itemBuilder: (context, index) => Padding(
+          padding: const EdgeInsets.only(bottom: 40),
+          child: switch (index) {
+            0 => ExpensePieChartCard(type: type, dateFilter: dateFilter),
+            1 => ExpenseBarChartCard(type: type, dateFilter: dateFilter),
+            _ => ExpenseLineChartCard(type: type, month: dateFilter?.date),
+          },
         ),
       ),
     );

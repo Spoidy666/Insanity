@@ -34,7 +34,7 @@ class TypeToggleTab extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: isActive
                       ? Theme.of(context).colorScheme.secondary
-                      : Theme.of(context).colorScheme.primary,
+                      : Theme.of(context).colorScheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,

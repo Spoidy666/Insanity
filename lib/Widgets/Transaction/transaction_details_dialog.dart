@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_button_one.dart';
@@ -17,7 +16,7 @@ void showTransactionDetailsDialog(
     barrierDismissible: true,
     builder: (_) {
       return Dialog(
-        backgroundColor: Theme.of(context).colorScheme.primary,
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -48,11 +47,7 @@ void showTransactionDetailsDialog(
 
                         BlocBuilder<CurrencyCubit, AppCurrency>(
                           builder: (context, currency) {
-                            final formatter = NumberFormat.currency(
-                              locale: currency.locale,
-                              symbol: currency.symbol,
-                              decimalDigits: currency.decimalDigits,
-                            );
+                            final formatter = currency.moneyFormat();
 
                             return _detailRow(
                               "Amount",
@@ -123,6 +118,9 @@ void showTransactionDetailsDialog(
                           showModalBottomSheet(
                             context: context,
                             isScrollControlled: true,
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.surface,
                             shape: const RoundedRectangleBorder(
                               borderRadius: BorderRadius.vertical(
                                 top: Radius.circular(16),

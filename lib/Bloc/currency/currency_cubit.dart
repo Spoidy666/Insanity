@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,6 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum AppCurrency { inr, usd, eur, gbp, jpy, aud, cad, sgd, aed }
 
 extension CurrencyExtension on AppCurrency {
+  static final _formats = <(AppCurrency, bool), NumberFormat>{};
+  NumberFormat moneyFormat({bool withSymbol = true}) => _formats.putIfAbsent(
+    (this, withSymbol),
+    () => NumberFormat.currency(
+      locale: locale,
+      symbol: withSymbol ? symbol : '',
+      decimalDigits: decimalDigits,
+    ),
+  );
   String get symbol {
     switch (this) {
       case AppCurrency.inr:
@@ -35,7 +45,7 @@ extension CurrencyExtension on AppCurrency {
   int get decimalDigits {
     switch (this) {
       case AppCurrency.jpy:
-        return 0; 
+        return 0;
       default:
         return 2;
     }
@@ -60,29 +70,29 @@ extension CurrencyExtension on AppCurrency {
         return Icons.payments;
     }
   }
-  String get locale {
-  switch (this) {
-    case AppCurrency.inr:
-      return 'en_IN'; 
-    case AppCurrency.usd:
-      return 'en_US';
-    case AppCurrency.eur:
-      return 'de_DE'; 
-    case AppCurrency.gbp:
-      return 'en_GB';
-    case AppCurrency.jpy:
-      return 'ja_JP';
-    case AppCurrency.aud:
-      return 'en_AU';
-    case AppCurrency.cad:
-      return 'en_CA';
-    case AppCurrency.sgd:
-      return 'en_SG';
-    case AppCurrency.aed:
-      return 'en_AE';
-  }
-}
 
+  String get locale {
+    switch (this) {
+      case AppCurrency.inr:
+        return 'en_IN';
+      case AppCurrency.usd:
+        return 'en_US';
+      case AppCurrency.eur:
+        return 'de_DE';
+      case AppCurrency.gbp:
+        return 'en_GB';
+      case AppCurrency.jpy:
+        return 'ja_JP';
+      case AppCurrency.aud:
+        return 'en_AU';
+      case AppCurrency.cad:
+        return 'en_CA';
+      case AppCurrency.sgd:
+        return 'en_SG';
+      case AppCurrency.aed:
+        return 'en_AE';
+    }
+  }
 }
 
 class CurrencyCubit extends Cubit<AppCurrency> {

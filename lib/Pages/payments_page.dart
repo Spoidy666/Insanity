@@ -32,6 +32,11 @@ class _PaymentsPageState extends State<PaymentsPage>
         valueListenable: paymentsFilterNotifier,
         builder: (context, dateFilter, _) {
           return CustomScrollView(
+            key: PageStorageKey((
+              'payments',
+              dateFilter?.mode,
+              dateFilter?.date,
+            )),
             physics: const BouncingScrollPhysicsModified(),
             slivers: [
               SliverToBoxAdapter(

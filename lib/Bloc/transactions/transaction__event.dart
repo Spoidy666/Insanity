@@ -1,9 +1,22 @@
-abstract class TransactionEvent {}
+import '../../Database/ledger_queries.dart';
 
-class LoadTransactions extends TransactionEvent {}
+sealed class TransactionEvent {
+  final TxRow? before, after;
+  const TransactionEvent(this.before, this.after);
+}
 
-class TransactionAdded extends TransactionEvent {}
+class LoadTransactions extends TransactionEvent {
+  const LoadTransactions() : super(null, null);
+}
 
-class TransactionDeleted extends TransactionEvent {}
+class TransactionAdded extends TransactionEvent {
+  const TransactionAdded(TxRow row) : super(null, row);
+}
 
-class TransactionUpdated extends TransactionEvent {}
+class TransactionDeleted extends TransactionEvent {
+  const TransactionDeleted(TxRow row) : super(row, null);
+}
+
+class TransactionUpdated extends TransactionEvent {
+  const TransactionUpdated(TxRow old, TxRow updated) : super(old, updated);
+}

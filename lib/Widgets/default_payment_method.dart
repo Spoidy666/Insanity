@@ -47,7 +47,7 @@ class DefaultMethodSheet extends StatelessWidget {
                           selectedMethodNotifier.value = method;
                         },
                         selectedColor: theme.colorScheme.secondary,
-                        backgroundColor: theme.colorScheme.primary,
+                        backgroundColor: theme.colorScheme.surfaceContainer,
                         labelStyle: TextStyle(
                           color: isSelected
                               ? Colors.white

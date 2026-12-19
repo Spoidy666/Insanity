@@ -25,6 +25,9 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
       title: AnimatedSwitcher(
         duration: const Duration(milliseconds: 200),
         child: Text(title, key: ValueKey(title)),

@@ -32,6 +32,7 @@ class _WalletPageState extends State<WalletPage>
         valueListenable: walletFilterNotifier,
         builder: (context, dateFilter, _) {
           return CustomScrollView(
+            key: PageStorageKey(('wallet', dateFilter?.mode, dateFilter?.date)),
             physics: const BouncingScrollPhysicsModified(),
             slivers: [
               SliverToBoxAdapter(

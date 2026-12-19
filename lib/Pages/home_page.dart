@@ -29,6 +29,7 @@ class _HomePageState extends State<HomePage>
         valueListenable: selectedFilterNotifier,
         builder: (context, dateFilter, _) {
           return CustomScrollView(
+            key: PageStorageKey(('home', dateFilter?.mode, dateFilter?.date)),
             physics: const BouncingScrollPhysicsModified(),
             slivers: [
               SliverToBoxAdapter(

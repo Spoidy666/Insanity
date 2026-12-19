@@ -24,17 +24,20 @@ void main() async {
     orElse: () => Method.cash,
   );
 
-  runApp(const MyApp());
+  runApp(MyApp(preferences: prefs));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final SharedPreferences? preferences;
+  const MyApp({super.key, this.preferences});
 
   @override
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
-        BlocProvider<ThemeBloc>(create: (_) => ThemeBloc()),
+        BlocProvider<ThemeBloc>(
+          create: (_) => ThemeBloc(preferences: preferences),
+        ),
         BlocProvider(create: (_) => CurrencyCubit()),
         BlocProvider(create: (_) => ProfileCubit()),
         BlocProvider(create: (_) => MiniPlayerSettingsCubit()),
@@ -44,7 +47,14 @@ class MyApp extends StatelessWidget {
       ],
       child: BlocBuilder<ThemeBloc, ThemeState>(
         builder: (context, state) {
-          return MaterialApp(theme: state.themeData, home: const MainPage());
+          return MaterialApp(
+            theme: state.themeData,
+            themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 280),
+            themeAnimationCurve: Curves.easeOutCubic,
+            home: const MainPage(),
+          );
         },
       ),
     );

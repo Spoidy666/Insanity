@@ -129,6 +129,22 @@ class _MainPageState extends State<MainPage> {
             body: ValueListenableBuilder<GlassConfig>(
               valueListenable: glassConfig,
               builder: (context, config, _) {
+                final fab = _hasOverlay ? null : _buildFAB(config);
+                final controls = Stack(
+                  children: [
+                    if (config.navbar)
+                      FloatingGlassNavBar(
+                        currentIndex: _currentIndex,
+                        onTap: _onTabChange,
+                      ),
+                    if (fab != null)
+                      Positioned(
+                        bottom: config.navbar ? 85 : 20,
+                        right: 20,
+                        child: fab,
+                      ),
+                  ],
+                );
                 return Stack(
                   children: [
                     PageView(
@@ -157,29 +173,17 @@ class _MainPageState extends State<MainPage> {
                             )
                           : const SizedBox.shrink(),
                     ),
-                    LiquidGlassLayer(
-                      settings: LiquidGlassSettings(
-                        thickness: 25,
-                        lightAngle: pi / 2,
-                        chromaticAberration: 0.15,
-                      ),
-                      child: Stack(
-                        children: [
-                          if (config.navbar)
-                            FloatingGlassNavBar(
-                              currentIndex: _currentIndex,
-                              onTap: _onTabChange,
-                            ),
-
-                          if (_buildFAB(config) != null && !_hasOverlay)
-                            Positioned(
-                              bottom: config.navbar ? 85 : 20,
-                              right: 20,
-                              child: _buildFAB(config)!,
-                            ),
-                        ],
-                      ),
-                    ),
+                    if (config.navbar || (config.fab && fab != null))
+                      LiquidGlassLayer(
+                        settings: LiquidGlassSettings(
+                          thickness: 25,
+                          lightAngle: pi / 2,
+                          chromaticAberration: .15,
+                        ),
+                        child: controls,
+                      )
+                    else if (fab != null)
+                      controls,
                   ],
                 );
               },

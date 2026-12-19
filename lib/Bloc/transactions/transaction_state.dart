@@ -1,11 +1,21 @@
+import '../../Database/ledger_queries.dart';
+
 abstract class TransactionState {}
 
 class TransactionLoading extends TransactionState {}
 
-class TransactionLoaded extends TransactionState {
-  final List<Map<String, Object?>> transactions;
-  final Map<String, String> categoryMap;
-  final double cash, card, upi;
+class TransactionFailure extends TransactionState {}
 
-  TransactionLoaded(this.transactions, this.categoryMap, {required this.cash, required this.card, required this.upi} );
+class TransactionLoaded extends TransactionState {
+  final Map<String, String> categoryMap;
+  final Totals totals;
+  final bool refreshFailed;
+  TransactionLoaded(
+    this.totals,
+    this.categoryMap, {
+    this.refreshFailed = false,
+  });
+  double get cash => totals.cash;
+  double get card => totals.card;
+  double get upi => totals.upi;
 }

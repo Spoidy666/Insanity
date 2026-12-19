@@ -1,3 +1,4 @@
+import 'package:spring_autumn/Theme/theme.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:spring_autumn/Theme/glass.dart';
@@ -5,16 +6,20 @@ import 'package:spring_autumn/Theme/glass.dart';
 class CustomIconButtonOne extends StatelessWidget {
   final VoidCallback onTap;
   final IconData icon;
+  final bool isActive;
 
   const CustomIconButtonOne({
     super.key,
     required this.icon,
+    this.isActive = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final background = isActive ? scheme.tertiary : scheme.surfaceContainer;
+    final ink = monochromeOn(background);
 
     return ValueListenableBuilder<GlassConfig>(
       valueListenable: glassConfig,
@@ -24,14 +29,16 @@ class CustomIconButtonOne extends StatelessWidget {
         if (!isGlass) {
           return ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: scheme.primary,
+              backgroundColor: background,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
             onPressed: onTap,
-            child: Icon(icon, size: 25, color: scheme.tertiary),
+            child: Icon(icon, size: 25, color: ink),
           );
         }
         return ClipRRect(
@@ -45,21 +52,22 @@ class CustomIconButtonOne extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(20),
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.white.withValues(alpha: 0.08),
-                      Colors.white.withValues(alpha: 0.03),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: isActive ? background : null,
+                  gradient: isActive
+                      ? null
+                      : LinearGradient(
+                          colors: [
+                            scheme.surfaceContainer.withValues(alpha: .08),
+                            Colors.white.withValues(alpha: .03),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
                   border: Border.all(
-                    color: scheme.tertiary.withValues(alpha: 0.2),
+                    color: isActive ? background : ink.withValues(alpha: .12),
                   ),
                 ),
-                child: Center(
-                  child: Icon(icon, size: 25, color: scheme.tertiary),
-                ),
+                child: Center(child: Icon(icon, size: 25, color: ink)),
               ),
             ),
           ),

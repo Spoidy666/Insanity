@@ -202,12 +202,13 @@ class SettingsPage extends StatelessWidget {
                       text: "Accent Color",
                       size: 15,
                     ),
-                    trailing: CircleAvatar(
-                      radius: 12,
-                      backgroundColor: context
-                          .watch<ThemeBloc>()
-                          .state
-                          .accentColor,
+                    trailing: BlocBuilder<ThemeBloc, ThemeState>(
+                      builder: (context, state) => CircleAvatar(
+                        radius: 12,
+                        backgroundColor: state.useAccent
+                            ? state.accentColor
+                            : theme.colorScheme.onSurface,
+                      ),
                     ),
                     onTap: () => showColorPicker(context),
                   ),
@@ -354,7 +355,7 @@ class SettingsPage extends StatelessWidget {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.25),
+        color: Theme.of(context).colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(15),
       ),
       child: Column(children: children),
@@ -414,6 +415,7 @@ class UtilityRow extends StatelessWidget {
 
 void _showDeleteCategoryPopup(BuildContext context) async {
   final categories = await getAllCategories();
+  if (!context.mounted) return;
 
   String? selectedCategoryId;
 
@@ -497,11 +499,12 @@ void _showDeleteCategoryPopup(BuildContext context) async {
                                   );
                                 }
                               : () async {
+                                  final bloc = context.read<TransactionBloc>();
                                   await deleteCategory(selectedCategoryId!);
-
-                                  context.read<TransactionBloc>().add(
-                                    TransactionDeleted(),
-                                  );
+                                  if (!bloc.isClosed) {
+                                    bloc.add(const LoadTransactions());
+                                  }
+                                  if (!context.mounted) return;
 
                                   Navigator.pop(context);
                                   CustomSnackbar.show(

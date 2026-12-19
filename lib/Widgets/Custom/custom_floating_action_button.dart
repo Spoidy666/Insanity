@@ -14,6 +14,7 @@ class CustomFloatingActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
+    final fab = Theme.of(context).floatingActionButtonTheme;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -21,7 +22,7 @@ class CustomFloatingActionButton extends StatelessWidget {
         width: 65,
 
         decoration: BoxDecoration(
-          color: colorScheme.surface,
+          color: fab.backgroundColor ?? colorScheme.surface,
           shape: BoxShape.rectangle,
 
           borderRadius: BorderRadius.circular(15),
@@ -33,7 +34,13 @@ class CustomFloatingActionButton extends StatelessWidget {
             ),
           ],
         ),
-        child: Center(child: Icon(icon, color: colorScheme.tertiary, size: 32)),
+        child: Center(
+          child: Icon(
+            icon,
+            color: fab.foregroundColor ?? colorScheme.tertiary,
+            size: 32,
+          ),
+        ),
       ),
     );
   }

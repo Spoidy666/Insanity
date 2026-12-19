@@ -43,8 +43,10 @@ class CustomSnackbar {
           content: Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.black,
+            style: TextStyle(
+              color: type == SnackbarType.neutral
+                  ? theme.colorScheme.onTertiary
+                  : Colors.black,
               fontWeight: FontWeight.w600,
             ),
           ),

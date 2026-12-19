@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:iconsax/iconsax.dart';
+import 'transaction_controls.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
 import 'package:spring_autumn/Database/database_helper.dart';
@@ -115,53 +115,20 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
 
               const SizedBox(height: 12),
 
-              Center(
-                child: Wrap(
-                  spacing: 10,
-                  children: Type.values.map((t) {
-                    final isSelected = selectedType == t;
-                    return ChoiceChip(
-                      selected: isSelected,
-                      label: Text(
-                        t.name[0].toUpperCase() + t.name.substring(1),
-                      ),
-                      onSelected: (_) => setState(() => selectedType = t),
-                    );
-                  }).toList(),
-                ),
+              TransactionTypeSelector(
+                selectedType: selectedType,
+                onChanged: (t) => setState(() => selectedType = t),
               ),
-
               const SizedBox(height: 15),
 
               DropdownButtonFormField<Method>(
                 initialValue: selectedMethod,
                 borderRadius: BorderRadius.circular(12),
                 icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                decoration: InputDecoration(
-                  labelText: 'Payment Method',
-                  labelStyle: TextStyle(
-                    color: Theme.of(context).colorScheme.tertiary,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.secondary,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.tertiary,
-                      width: 2,
-                    ),
-                  ),
+                decoration: formDecoration(
+                  context,
+                  'Payment Method',
+                  dropdown: true,
                 ),
                 items: Method.values.map((m) {
                   return DropdownMenuItem<Method>(
@@ -181,32 +148,7 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
                 initialValue: selectedCategory,
                 borderRadius: BorderRadius.circular(12),
                 icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                decoration: InputDecoration(
-                  labelText: 'Category',
-                  labelStyle: TextStyle(
-                    color: Theme.of(context).colorScheme.tertiary,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.secondary,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.tertiary,
-                      width: 2,
-                    ),
-                  ),
-                ),
+                decoration: formDecoration(context, 'Category', dropdown: true),
                 items: categories.map((c) {
                   return DropdownMenuItem<String>(
                     value: c['id'] as String,
@@ -221,26 +163,10 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
 
               const SizedBox(height: 12),
 
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Transaction Date'),
-                subtitle: Text(
-                  '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
-                ),
-                trailing: const Icon(Iconsax.calendar_edit),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: selectedDate,
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) {
-                    setState(() => selectedDate = picked);
-                  }
-                },
+              TransactionDateField(
+                selectedDate: selectedDate,
+                onChanged: (date) => setState(() => selectedDate = date),
               ),
-
               CustomTextField(
                 controller: notesController,
                 label: "Notes (Optional)",
@@ -288,8 +214,16 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
       ).millisecondsSinceEpoch,
     );
 
+    final bloc = context.read<TransactionBloc>();
     await updateTransaction(updated);
-    context.read<TransactionBloc>().add(TransactionUpdated());
+    if (!bloc.isClosed)
+      bloc.add(
+        TransactionUpdated(
+          transactionRow(widget.transaction),
+          transactionRow(updated),
+        ),
+      );
+    if (!mounted) return;
 
     Navigator.pop(context);
   }
