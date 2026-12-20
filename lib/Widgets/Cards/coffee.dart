@@ -1,3 +1,5 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
@@ -14,7 +16,7 @@ class BuyMeCoffeeCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(context.panelRadius),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: InkWell(
@@ -22,7 +24,7 @@ class BuyMeCoffeeCard extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(context.panelRadius),
                 gradient: LinearGradient(
                   colors: [
                     Colors.orange.withOpacity(0.18),
@@ -65,7 +67,7 @@ class BuyMeCoffeeCard extends StatelessWidget {
                         const Text(
                           "Buy Me a Coffee",
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: AppType.label,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

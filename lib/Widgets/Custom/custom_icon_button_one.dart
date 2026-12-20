@@ -1,3 +1,4 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Theme/theme.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -33,7 +34,7 @@ class CustomIconButtonOne extends StatelessWidget {
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(context.panelRadius),
               ),
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
@@ -42,7 +43,7 @@ class CustomIconButtonOne extends StatelessWidget {
           );
         }
         return ClipRRect(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(context.panelRadius),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: InkWell(
@@ -51,7 +52,7 @@ class CustomIconButtonOne extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(context.panelRadius),
                   color: isActive ? background : null,
                   gradient: isActive
                       ? null

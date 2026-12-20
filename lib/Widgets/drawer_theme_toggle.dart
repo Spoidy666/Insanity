@@ -1,3 +1,5 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
 
 class DrawerThemeToggle extends StatelessWidget {
@@ -17,7 +19,7 @@ class DrawerThemeToggle extends StatelessWidget {
         height: 40,
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(context.panelRadius),
           color: isDark ? Colors.grey.shade700 : Colors.grey.shade400,
         ),
 
@@ -37,14 +39,14 @@ class DrawerThemeToggle extends StatelessWidget {
             ),
 
             AnimatedAlign(
-              duration: const Duration(milliseconds: 280),
+              duration: Motion.select(context),
               curve: Curves.easeOutCubic,
               alignment: isDark ? Alignment.centerRight : Alignment.centerLeft,
               child: Container(
                 width: 85,
                 height: 30,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(context.panelRadius),
                   color: colorScheme.surface.withOpacity(0.25),
                   boxShadow: [
                     BoxShadow(
@@ -55,7 +57,7 @@ class DrawerThemeToggle extends StatelessWidget {
                   ],
                 ),
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
+                  duration: Motion.select(context),
                   transitionBuilder: (child, animation) {
                     return ScaleTransition(scale: animation, child: child);
                   },

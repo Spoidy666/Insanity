@@ -130,5 +130,13 @@ void main() {
     final bar = tester.widget<AppBar>(find.byType(AppBar));
     expect(bar.scrolledUnderElevation, 0);
     expect(bar.surfaceTintColor, Colors.transparent);
+    final surface = tester.widget<Material>(
+      find
+          .descendant(of: find.byType(AppBar), matching: find.byType(Material))
+          .first,
+    );
+    expect(surface.color, lightmode.scaffoldBackgroundColor);
+    expect(surface.elevation, 0);
+    expect(surface.shadowColor, Colors.transparent);
   });
 }

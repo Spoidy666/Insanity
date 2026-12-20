@@ -1,115 +1,119 @@
-import '../../Theme/theme.dart';
-import 'chart_data.dart';
-import '../../Database/ledger_queries.dart';
+import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
-import 'package:spring_autumn/Model/transaction_model.dart';
+import 'package:intl/intl.dart';
+import '../../Bloc/Settings/customization.dart';
+import '../../Theme/theme.dart';
+import '../../Theme/app_type.dart';
+import 'chart_model.dart';
 
-class ExpensePieChartCard extends StatelessWidget {
-  final Type type;
-  final DateFilter? dateFilter;
-
-  const ExpensePieChartCard({
+class CategoryDonut extends StatefulWidget {
+  const CategoryDonut({
     super.key,
-    required this.type,
-    required this.dateFilter,
+    required this.data,
+    required this.format,
+    required this.label,
   });
+  final ChartModel data;
+  final NumberFormat format;
+  final String label;
+  @override
+  State<CategoryDonut> createState() => _DonutState();
+}
 
-  Color _generateColor(int index, int total) {
-    final hue = (360.0 / total) * index;
-    return HSVColor.fromAHSV(1.0, hue, 0.65, 0.85).toColor();
-  }
-
+class _DonutState extends State<CategoryDonut> {
+  String? selected;
   @override
   Widget build(BuildContext context) {
-    return categoryChart(scopeFor(type.name, dateFilter), (data) {
-      if (data.isEmpty) {
-        return const SizedBox.shrink();
-      }
-
-      final keys = data.keys.toList();
-      final totalAmount = data.values.reduce((a, b) => a + b);
-
-      if (totalAmount <= 0) return const SizedBox.shrink();
-      final Map<String, Color> colorMap = {};
-      for (int i = 0; i < keys.length; i++) {
-        colorMap[keys[i]] = _generateColor(i, keys.length);
-      }
-
-      return Container(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final model = widget.data;
+    final slices = model.slices;
+    final active = slices.where((s) => s.id == selected).firstOrNull;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final r = math.min(box.maxWidth, box.maxHeight) / 2 - 9;
+        final width =
+            r *
+            switch (model.settings[Option.thickness]) {
+              'Slim' => .23,
+              'Bold' => .44,
+              _ => .34,
+            };
+        final hole = r - width;
+        return Stack(
+          alignment: Alignment.center,
+          fit: StackFit.expand,
           children: [
-            const Text(
-              "Chart",
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-            const SizedBox(height: 26),
-            SizedBox(
-              height: 160,
-              child: PieChart(
-                PieChartData(
-                  sectionsSpace: 5,
-                  centerSpaceRadius: 60,
-                  sections: data.entries.map((entry) {
-                    final color = colorMap[entry.key]!;
-                    return PieChartSectionData(
-                      value: entry.value,
-                      color: color,
-                      radius: 35,
-                      title:
-                          "${((entry.value / totalAmount) * 100).toStringAsFixed(1)}%",
+            PieChart(
+              PieChartData(
+                centerSpaceRadius: hole,
+                sectionsSpace: slices.length > 24 ? 0 : 2,
+                startDegreeOffset: -90,
+                pieTouchData: PieTouchData(
+                  touchCallback: (event, response) {
+                    if (event is! FlTapUpEvent) return;
+                    final i =
+                        response?.touchedSection?.touchedSectionIndex ?? -1;
+                    final id = i < 0 || i >= slices.length
+                        ? null
+                        : slices[i].id;
+                    setState(() => selected = id == selected ? null : id);
+                  },
+                ),
+                sections: [
+                  for (final item in slices)
+                    PieChartSectionData(
+                      value: item.value,
+                      radius: width + (active == item ? 7 : 0),
+                      color: active == null || active == item
+                          ? item.color
+                          : item.color.withValues(alpha: .34),
+                      showTitle:
+                          model.settings.enabled(Option.percentages) &&
+                          item.value / model.total > .105 &&
+                          width >= 24 &&
+                          active == null,
+                      title: '${(item.value / model.total * 100).round()}%',
                       titleStyle: TextStyle(
-                        color: monochromeOn(color),
+                        fontSize: width < 30 ? 9 : 11,
                         fontWeight: FontWeight.bold,
-                        fontSize: 11,
+                        color: monochromeOn(item.color),
                       ),
-                    );
-                  }).toList(),
+                    ),
+                ],
+              ),
+              duration: model.duration(context),
+            ),
+            IgnorePointer(
+              child: Center(
+                child: SizedBox(
+                  width: hole * 1.72,
+                  height: hole * 1.2,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          active?.name ?? widget.label,
+                          style: AppType.tileSubtitle,
+                        ),
+                        Text(
+                          widget.format.format(active?.value ?? model.total),
+                          style: AppType.pageTitle.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (active != null)
+                          Text(model.share(active), style: AppType.tileTitle),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            BlocBuilder<CurrencyCubit, AppCurrency>(
-              builder: (context, currency) {
-                return Column(
-                  children: data.entries.map((e) {
-                    final color = colorMap[e.key]!;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: color,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(e.key)),
-                          Text(
-                            currency.moneyFormat().format(e.value),
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
-            ),
           ],
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }

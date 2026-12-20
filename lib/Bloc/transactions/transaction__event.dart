@@ -20,3 +20,9 @@ class TransactionDeleted extends TransactionEvent {
 class TransactionUpdated extends TransactionEvent {
   const TransactionUpdated(TxRow old, TxRow updated) : super(old, updated);
 }
+
+class CategoryIconChanged extends TransactionEvent {
+  const CategoryIconChanged(this.id, this.iconKey) : super(null, null);
+  final String id;
+  final String? iconKey;
+}

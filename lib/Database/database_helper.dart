@@ -1,27 +1,57 @@
+import 'recurring_store.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
+import 'savings_store.dart';
+export 'savings_store.dart' show defaultAccount, MoneyError;
+
+Map<String, String> accountNames = const {
+  'default-cash': 'Cash',
+  'default-bank': 'Unassigned bank',
+};
+Map<String, String> activeAccounts = accountNames;
+double openingTotal = 0;
+Future<void> refreshAccounts() async {
+  final rows = await _db.rawQuery(
+    'SELECT a.*,EXISTS(SELECT 1 FROM archived_accounts x WHERE x.id=a.id) archived FROM accounts a ORDER BY name',
+  );
+  activeAccounts = {
+    for (final r in rows)
+      if (r['archived'] == 0) r['id'] as String: r['name'] as String,
+  };
+  accountNames = {for (final r in rows) r['id'] as String: r['name'] as String};
+  openingTotal = rows.fold<int>(0, (v, r) => v + (r['opening'] as int)) / 100;
+}
+
+Future<void> _checked(Future<void> Function(Transaction) write) =>
+    _db.transaction((tx) async {
+      await write(tx);
+      await checkReserves(tx);
+    });
 late Database _db;
 Database get ledgerDatabase => _db;
 Future<List<Map<String, Object?>>>? _categories;
 void invalidateCategories() => _categories = null;
 
-Future<void> initializeDatabase() async {
+Future<void> initializeDatabase({bool background = false}) async {
   final dbPath = await getDatabasesPath();
   final path = join(dbPath, 'transaction.db');
 
   _db = await openDatabase(
     path,
-    version: 4,
+    version: 8,
+    singleInstance: !background,
     onConfigure: (db) async {
+      await db.rawQuery('PRAGMA busy_timeout=5000');
       await db.execute('PRAGMA foreign_keys = ON');
     },
     onCreate: (db, version) async {
       await db.execute('''
         CREATE TABLE categories (
           id TEXT PRIMARY KEY,
-          name TEXT NOT NULL UNIQUE
+          name TEXT NOT NULL UNIQUE,
+          icon_key TEXT
         );
       ''');
 
@@ -44,6 +74,9 @@ Future<void> initializeDatabase() async {
 
       await _createIndexes(db);
       await _insertDefaultCategories(db);
+      await migrateAccounts(db);
+      await migrateArchive(db);
+      await migrateRecurring(db);
     },
 
     onUpgrade: (db, oldVersion, newVersion) async {
@@ -82,8 +115,30 @@ Future<void> initializeDatabase() async {
         );
       }
       if (oldVersion < 4) await _createIndexes(db);
+      if (oldVersion < 5) await migrateCategoryIcons(db);
+      if (oldVersion < 6) await migrateAccounts(db);
+      await migrateArchive(db);
+      await migrateRecurring(db);
     },
   );
+  await refreshAccounts();
+}
+
+Future<void> migrateCategoryIcons(DatabaseExecutor db) async {
+  // Some older builds already stored icons. A saved null means Automatic.
+  final columns = await db.rawQuery('PRAGMA table_info(categories)');
+  if (columns.any((c) => (c['name'] as String).toLowerCase() == 'icon_key')) {
+    return;
+  }
+  await db.execute('ALTER TABLE categories ADD COLUMN icon_key TEXT');
+  for (final key in _defaults.keys) {
+    await db.update(
+      'categories',
+      {'icon_key': key},
+      where: 'id = ?',
+      whereArgs: ['uuid-$key'],
+    );
+  }
 }
 
 Future<void> _createIndexes(Database db) async {
@@ -100,11 +155,32 @@ Future<void> _createIndexes(Database db) async {
   );
 }
 
+const _defaults = {
+  'food': 'Food',
+  'travel': 'Travel',
+  'shopping': 'Shopping',
+  'salary': 'Salary',
+};
+
 Future<void> _insertDefaultCategories(Database db) async {
-  await db.insert('categories', {'id': 'uuid-food', 'name': 'Food'});
-  await db.insert('categories', {'id': 'uuid-travel', 'name': 'Travel'});
-  await db.insert('categories', {'id': 'uuid-shopping', 'name': 'Shopping'});
-  await db.insert('categories', {'id': 'uuid-salary', 'name': 'Salary'});
+  for (final e in _defaults.entries) {
+    await db.insert('categories', {
+      'id': 'uuid-${e.key}',
+      'name': e.value,
+      'icon_key': e.key,
+    });
+  }
+}
+
+Future<void> updateCategoryIcon(String id, String? key) async {
+  final count = await _db.update(
+    'categories',
+    {'icon_key': key},
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+  if (count != 1) throw StateError('Category no longer exists');
+  invalidateCategories();
 }
 
 Map<String, Object?> transactionRow(TransactionModel value) => {
@@ -115,16 +191,33 @@ Map<String, Object?> transactionRow(TransactionModel value) => {
   'amount': value.amount,
   'type': value.type.name,
   'method': value.method.name,
+  'account_id': value.accountId ?? defaultAccount(value.method.name),
   'transaction_timestamp': value.transactionTimestamp,
   'created_at': value.createdAt,
 };
-Future<void> insertATransaction(TransactionModel value) async {
-  await _db.insert(
-    'transactions',
-    transactionRow(value),
-    conflictAlgorithm: ConflictAlgorithm.abort,
+Future<void> _save(
+  TransactionModel value,
+  Release? release,
+  Future<void> Function(Transaction) write,
+) => _db.transaction((tx) async {
+  final id = value.accountId ?? defaultAccount(value.method.name);
+  requireMoney(
+    (await tx.rawQuery('SELECT 1 FROM archived_accounts WHERE id=?', [
+      id,
+    ])).isEmpty,
+    'Restore this account first.',
   );
-}
+  await write(tx);
+  await resolveShortfall(tx, value.title, release);
+});
+Future<void> insertATransaction(TransactionModel value, {Release? release}) =>
+    _save(value, release, (tx) async {
+      await tx.insert(
+        'transactions',
+        transactionRow(value),
+        conflictAlgorithm: ConflictAlgorithm.abort,
+      );
+    });
 
 Future<List<Map<String, Object?>>> getAllCategories() {
   return _categories ??= _readCategories();
@@ -132,14 +225,16 @@ Future<List<Map<String, Object?>>> getAllCategories() {
 
 Future<List<Map<String, Object?>>> _readCategories() async {
   try {
-    return await _db.rawQuery('SELECT id, name FROM categories ORDER BY name');
+    return await _db.rawQuery(
+      'SELECT id, name, icon_key FROM categories ORDER BY name',
+    );
   } catch (_) {
     invalidateCategories();
     rethrow;
   }
 }
 
-Future<void> insertCategory(String name) async {
+Future<void> insertCategory(String name, {String? iconKey}) async {
   final trimmedName = name.trim();
   if (trimmedName.isEmpty) throw ArgumentError("Empty category");
   final normalizedName =
@@ -149,6 +244,7 @@ Future<void> insertCategory(String name) async {
     'id':
         'uuid-${normalizedName.toLowerCase()}-${DateTime.now().millisecondsSinceEpoch}',
     'name': normalizedName,
+    'icon_key': iconKey,
   }, conflictAlgorithm: ConflictAlgorithm.ignore);
   invalidateCategories();
 }
@@ -160,28 +256,41 @@ Future<Map<String, Object?>?> getCategoryByName(String name) async {
       .firstOrNull;
 }
 
-Future<void> deleteTransaction(String transactionId) async {
-  await _db.delete('transactions', where: 'id = ?', whereArgs: [transactionId]);
-}
+Future<void> deleteSelectedTransactions(Iterable<String> ids) =>
+    _checked((tx) async {
+      final batch = tx.batch();
+      for (final id in ids) {
+        batch.delete('transactions', where: 'id = ?', whereArgs: [id]);
+      }
+      await batch.commit(noResult: true);
+    });
 
-Future<void> updateTransaction(TransactionModel value) async {
-  await _db.update(
-    'transactions',
-    {
-      'title': value.title,
-      'category_id': value.categoryId,
-      'notes': value.notes,
-      'amount': value.amount,
-      'type': value.type.name,
-      'method': value.method.name,
-      'transaction_timestamp': value.transactionTimestamp,
-    },
-    where: 'id = ?',
-    whereArgs: [value.id],
-  );
-}
+Future<void> deleteTransaction(String transactionId) =>
+    deleteSelectedTransactions([transactionId]);
+
+Future<void> updateTransaction(TransactionModel value, {Release? release}) =>
+    _save(value, release, (tx) async {
+      final count = await tx.update(
+        'transactions',
+        {
+          'title': value.title,
+          'category_id': value.categoryId,
+          'notes': value.notes,
+          'amount': value.amount,
+          'type': value.type.name,
+          'method': value.method.name,
+          'account_id': value.accountId ?? defaultAccount(value.method.name),
+          'transaction_timestamp': value.transactionTimestamp,
+        },
+        where: 'id = ?',
+        whereArgs: [value.id],
+      );
+      requireMoney(count == 1, "Transaction unavailable.");
+    });
 
 Future<void> deleteCategory(String categoryId) async {
-  await _db.delete('categories', where: 'id = ?', whereArgs: [categoryId]);
+  await _checked((tx) async {
+    await tx.delete('categories', where: 'id = ?', whereArgs: [categoryId]);
+  });
   invalidateCategories();
 }

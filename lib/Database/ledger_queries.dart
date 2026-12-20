@@ -1,9 +1,31 @@
+import 'package:equatable/equatable.dart';
 import 'package:sqflite/sqflite.dart';
 import '../Model/transaction_model.dart';
 
 typedef TxRow = Map<String, Object?>;
 typedef Cursor = ({int time, String id});
-typedef Scope = ({String? type, int? start, int? end});
+
+class CategoryMatch extends Equatable {
+  final Set<String> ids;
+  CategoryMatch(Iterable<String> values) : ids = Set.unmodifiable(values);
+  @override
+  List<Object> get props => [ids];
+}
+
+typedef Scope = ({
+  String? type,
+  int? start,
+  int? end,
+  String search,
+  CategoryMatch? categories,
+  int? hour,
+});
+typedef MonthSummary = ({
+  double income,
+  double expense,
+  double largest,
+  Map<int, double> days,
+});
 typedef Totals = ({
   double cash,
   double card,
@@ -17,12 +39,29 @@ Cursor cursorOf(TxRow row) =>
 int compareKeys(Cursor a, Cursor b) =>
     a.time == b.time ? b.id.compareTo(a.id) : b.time.compareTo(a.time);
 
-Scope scopeFor(String? type, DateFilter? filter) {
-  if (filter == null) return (type: type, start: null, end: null);
+Scope scopeFor(
+  String? type,
+  DateFilter? filter, {
+  String search = "",
+  CategoryMatch? categories,
+  int? hour,
+}) {
+  if (filter == null)
+    return (
+      type: type,
+      start: null,
+      end: null,
+      categories: categories,
+      hour: hour,
+      search: search,
+    );
   final date = filter.date;
   final byDay = filter.mode == DateFilterMode.day;
   final day = byDay ? date.day : 1;
   return (
+    categories: categories,
+    hour: hour,
+    search: search,
     type: type,
     start: DateTime(date.year, date.month, day).millisecondsSinceEpoch,
     end: DateTime(
@@ -35,7 +74,20 @@ Scope scopeFor(String? type, DateFilter? filter) {
 
 extension Matches on Scope {
   bool includes(TxRow row) {
+    final matchesCategory =
+        categories?.ids.contains(row['category_id']) ?? false;
+    if (search.isEmpty && categories != null && !matchesCategory) return false;
+    if (search.isNotEmpty &&
+        !matchesCategory &&
+        !['title', 'notes'].any(
+          (k) => ((row[k] as String?) ?? '').toLowerCase().contains(
+            search.toLowerCase(),
+          ),
+        ))
+      return false;
     final t = row['transaction_timestamp'] as int;
+    if (hour != null && DateTime.fromMillisecondsSinceEpoch(t).hour != hour)
+      return false;
     return (type == null || row['type'] == type) &&
         (start == null || (t >= start! && t < end!));
   }
@@ -45,6 +97,25 @@ class _Where {
   final clauses = <String>[];
   final args = <Object?>[];
   _Where(Scope scope) {
+    final matches = <String>[];
+    if (scope.search.isNotEmpty) {
+      matches.add(
+        "instr(lower(title),lower(?))>0 OR instr(lower(coalesce(notes,'')),lower(?))>0",
+      );
+      args.addAll([scope.search, scope.search]);
+    }
+    final ids = scope.categories?.ids;
+    if (ids != null) {
+      matches.add('category_id IN (${List.filled(ids.length, '?').join(',')})');
+      args.addAll(ids);
+    }
+    if (matches.isNotEmpty) clauses.add('(${matches.join(" OR ")})');
+    if (scope.hour != null) {
+      clauses.add(
+        "CAST(strftime('%H',transaction_timestamp/1000.0,'unixepoch','localtime') AS INTEGER) = ?",
+      );
+      args.add(scope.hour);
+    }
     if (scope.type != null) {
       clauses.add('type = ?');
       args.add(scope.type);
@@ -61,6 +132,15 @@ class LedgerQueries {
   final DatabaseExecutor db;
   LedgerQueries(this.db);
 
+  Future<int> count(Scope scope) async {
+    final w = _Where(scope);
+    return (await db.rawQuery(
+          'SELECT COUNT(*) n FROM transactions ${w.sql}',
+          w.args,
+        )).single['n']
+        as int;
+  }
+
   Future<List<TxRow>> rows(Scope scope, Cursor? after, int limit) {
     final w = _Where(scope);
     if (after != null) {
@@ -71,7 +151,7 @@ class LedgerQueries {
       w.args.addAll([after.time, after.time, after.id]);
     }
     return db.rawQuery(
-      '''SELECT id,title,amount,type,method,category_id,transaction_timestamp,notes,created_at
+      '''SELECT id,title,amount,type,method,account_id,category_id,transaction_timestamp,notes,created_at
  FROM transactions ${w.sql} ORDER BY transaction_timestamp DESC,id DESC LIMIT ?''',
       [...w.args, limit],
     );
@@ -82,8 +162,8 @@ class LedgerQueries {
         ? ''
         : 'WHERE t.transaction_timestamp>=? AND (t.transaction_timestamp>? OR t.id>?)';
     return db.rawQuery(
-      """SELECT t.id,t.title,IFNULL(c.name,'Unknown') category,t.notes,t.amount,t.type,t.method,t.transaction_timestamp
- FROM transactions t LEFT JOIN categories c ON c.id=t.category_id
+      """SELECT t.id,t.title,IFNULL(c.name,'Unknown') category,t.notes,t.amount,t.type,t.method,t.transaction_timestamp,a.name account,a.kind account_kind
+ FROM transactions t LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN accounts a ON a.id=t.account_id
  $where ORDER BY t.transaction_timestamp ASC,t.id ASC LIMIT 1000""",
       cursor == null ? [] : [cursor.time, cursor.time, cursor.id],
     );
@@ -109,6 +189,31 @@ class LedgerQueries {
     );
   }
 
+  // One bounded query supplies all visible day headers and the Home summary.
+  Future<MonthSummary> summary(Scope scope) async {
+    final w = _Where(scope);
+    final rows = await db.rawQuery(
+      """SELECT CAST(strftime('%d',transaction_timestamp/1000.0,'unixepoch','localtime') AS INTEGER) day,
+      SUM(CASE WHEN type='income' THEN amount ELSE 0 END) income,
+      SUM(CASE WHEN type='expense' THEN amount ELSE 0 END) expense,
+      MAX(CASE WHEN type='expense' THEN amount ELSE 0 END) largest
+      FROM transactions ${w.sql} GROUP BY day""",
+      w.args,
+    );
+    final days = <int, double>{};
+    double income = 0, expense = 0, largest = 0;
+    for (final row in rows) {
+      final i = (row['income'] as num).toDouble(),
+          e = (row['expense'] as num).toDouble(),
+          max = (row['largest'] as num).toDouble();
+      income += i;
+      expense += e;
+      if (max > largest) largest = max;
+      days[row['day'] as int] = i - e;
+    }
+    return (income: income, expense: expense, largest: largest, days: days);
+  }
+
   Future<double> net(Scope scope) async {
     final w = _Where(scope);
     final result = await db.rawQuery(
@@ -132,23 +237,39 @@ class LedgerQueries {
 
   Future<Map<int, double>> series(Scope scope) async {
     final w = _Where(scope);
-    final part = scope.start == null ? '%m' : '%d';
-    final rows = await db.rawQuery(
-      """SELECT CAST(strftime('$part',transaction_timestamp/1000.0,'unixepoch','localtime') AS INTEGER) bucket,
- SUM(amount) total FROM transactions ${w.sql} GROUP BY bucket""",
-      w.args,
-    );
-    final month = scope.start == null
+    final start = scope.start == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(scope.start!);
-    final count = month == null
-        ? 12
-        : DateTime(month.year, month.month + 1, 0).day;
-    final data = <int, double>{for (var i = 1; i <= count; i++) i: 0};
-    for (final row in rows) {
-      if (row['bucket'] != null)
-        data[row['bucket'] as int] = (row['total'] as num).toDouble();
-    }
-    return data;
+    final hourly =
+        start != null &&
+        scope.end ==
+            DateTime(
+              start.year,
+              start.month,
+              start.day + 1,
+            ).millisecondsSinceEpoch;
+    const local = "transaction_timestamp/1000.0,'unixepoch','localtime'";
+    final bucket = start == null
+        ? "(strftime('%Y',$local)*12+strftime('%m',$local)-1)"
+        : "CAST(strftime('${hourly ? '%H' : '%d'}',$local) AS INTEGER)";
+    final rows = await db.rawQuery(
+      'SELECT $bucket bucket,SUM(amount) total FROM transactions ${w.sql} GROUP BY bucket ORDER BY bucket',
+      w.args,
+    );
+    if (rows.isEmpty) return {};
+    final first = start == null
+        ? rows.first['bucket'] as int
+        : hourly
+        ? 0
+        : 1;
+    final last = start == null
+        ? rows.last['bucket'] as int
+        : hourly
+        ? 23
+        : DateTime(start.year, start.month + 1, 0).day;
+    return {
+      for (int i = first; i <= last; i++) i: 0.0,
+      for (final r in rows) r['bucket'] as int: (r['total'] as num).toDouble(),
+    };
   }
 }

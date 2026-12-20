@@ -1,3 +1,5 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/motion.dart';
 import '../../Theme/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -15,12 +17,19 @@ class CustomTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      cursorColor: Theme.of(context).colorScheme.tertiary,
+    return AnimatedSize(
+      clipBehavior: Clip.none,
+      duration: Motion.select(context),
+      alignment: Alignment.topCenter,
+      curve: Motion.ease,
+      child: TextField(
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        cursorColor: Theme.of(context).colorScheme.tertiary,
 
-      keyboardType: keyType,
-      controller: controller,
-      decoration: formDecoration(context, label),
+        keyboardType: keyType,
+        controller: controller,
+        decoration: formDecoration(context, label),
+      ),
     );
   }
 }
@@ -33,7 +42,7 @@ InputDecoration formDecoration(
   final colors = Theme.of(context).colorScheme;
   final muted = TextStyle(color: colors.fieldHint);
   final outline = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(10),
+    borderRadius: BorderRadius.circular(context.panelRadius),
     borderSide: BorderSide(color: colors.fieldOutline),
   );
   return InputDecoration(

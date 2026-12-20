@@ -1,10 +1,14 @@
+import 'package:spring_autumn/Widgets/Transaction/category_icons.dart';
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Widgets/Custom/settings_panel.dart';
+import 'package:spring_autumn/Widgets/Custom/choice_sheet.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
+import 'package:spring_autumn/Theme/motion.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:iconsax/iconsax.dart';
-import 'package:spring_autumn/Bloc/Settings/font_size.dart';
 import 'package:spring_autumn/Bloc/profile/profile_cubit.dart';
-import 'package:spring_autumn/Bloc/theme_state.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
 import 'package:spring_autumn/Database/database_helper.dart';
@@ -12,13 +16,10 @@ import 'package:spring_autumn/Pages/main_page.dart';
 import 'package:spring_autumn/Settings/edit_profile_sheet.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_button_one.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_snackbar.dart';
-import 'package:spring_autumn/Widgets/color_picker_wheel.dart';
 import 'package:spring_autumn/Widgets/curreny_selecter_tile.dart';
-import 'package:spring_autumn/Widgets/Custom/custom_bold_text.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_primary_text.dart';
 import 'package:spring_autumn/Widgets/default_payment_method.dart';
 import 'package:spring_autumn/Widgets/importAndExport/import_export.dart';
-import 'package:spring_autumn/Widgets/theme_toggle.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_scroll_physics.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -27,387 +28,135 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
       body: SingleChildScrollView(
         physics: BouncingScrollPhysicsModified(),
-        padding: const EdgeInsets.symmetric(horizontal: 15),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 100),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SettingsHeading('Personal Information'),
             BlocBuilder<ProfileCubit, ProfileModel>(
               builder: (context, profile) {
-                return Center(
-                  child: Column(
-                    children: [
-                      CircleAvatar(
-                        radius: 45,
+                final name = profile.name.trim();
+                return SettingsPanel(
+                  children: [
+                    ListTile(
+                      minTileHeight: 76,
+                      leading: CircleAvatar(
+                        radius: 22,
                         backgroundColor: Theme.of(
                           context,
-                        ).colorScheme.secondary.withValues(alpha: 0.25),
-                        backgroundImage: profile.imagePath != null
-                            ? FileImage(File(profile.imagePath!))
-                            : null,
+                        ).colorScheme.tertiary.withValues(alpha: .12),
+                        backgroundImage: profile.imagePath == null
+                            ? null
+                            : FileImage(File(profile.imagePath!)),
                         child: profile.imagePath == null
                             ? Text(
-                                (profile.name != null &&
-                                        profile.name!.trim().isNotEmpty)
-                                    ? profile.name!.trim()[0].toUpperCase()
-                                    : "?",
-                                style: TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
+                                name.isEmpty
+                                    ? '?'
+                                    : name.characters.first.toUpperCase(),
+                                style: AppType.heading.copyWith(
                                   color: Theme.of(context).colorScheme.tertiary,
                                 ),
                               )
                             : null,
                       ),
-
-                      const SizedBox(height: 15),
-                      InkWell(
-                        splashColor: Colors.transparent,
-                        highlightColor: Colors.transparent,
-                        hoverColor: Colors.transparent,
-
-                        child: Text(
-                          profile.name,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
+                      title: Text(profile.name, style: AppType.heading),
+                      trailing: const Icon(Iconsax.edit, size: 20),
+                      onTap: () => showModalBottomSheet(
+                        context: context,
+                        sheetAnimationStyle: Motion.sheet(context),
+                        isScrollControlled: true,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(
+                              context.settings.number(Option.corners),
+                            ),
                           ),
                         ),
-                        onTap: () {
-                          showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(16),
-                              ),
-                            ),
-                            builder: (_) => const EditProfileSheet(),
-                          );
-                        },
+                        builder: (_) => const EditProfileSheet(),
                       ),
-                      const SizedBox(height: 5),
-                    ],
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 20),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const CustomBoldText(text: "Personal Information", size: 17),
-                IconButton(
-                  onPressed: () {
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(16),
-                        ),
-                      ),
-                      builder: (_) => const EditProfileSheet(),
-                    );
-                  },
-                  icon: Icon(Iconsax.edit),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            BlocBuilder<ProfileCubit, ProfileModel>(
-              builder: (context, profile) {
-                return _cardContainer(
-                  context,
-                  children: [
-                    _InfoRow(
+                    ),
+                    SettingsRow(
                       icon: Iconsax.sms,
-                      title: "Email",
+                      title: 'Email',
                       value: profile.email,
                     ),
-                    Divider(
-                      thickness: 3,
-                      color: Theme.of(context).colorScheme.surface,
-                    ),
-                    _InfoRow(
+                    SettingsRow(
                       icon: Iconsax.call,
-                      title: "Phone",
+                      title: 'Phone',
                       value: profile.phone,
                     ),
-                    const SizedBox(height: 5),
                   ],
                 );
               },
             ),
-            const SizedBox(height: 25),
-
-            const CustomBoldText(text: "Theme", size: 17),
-            const SizedBox(height: 12),
-            _cardContainer(
-              context,
+            const SettingsHeading('Preferences'),
+            SettingsPanel(
               children: [
-                const SizedBox(height: 5),
-                BlocBuilder<ThemeBloc, ThemeState>(
-                  builder: (context, state) {
-                    final isDark =
-                        state.themeData.brightness == Brightness.dark;
-
-                    return ListTile(
-                      leading: const Icon(Iconsax.brush),
-                      title: const CustomPrimaryText(
-                        text: "Theme Mode",
-                        size: 15,
-                      ),
-                      trailing: ThemeToggle(
-                        isDark: isDark,
-                        onToggle: () {
-                          context.read<ThemeBloc>().add(ToggleTheme());
-                        },
-                      ),
-                    );
-                  },
-                ),
-                Divider(
-                  thickness: 3,
-                  color: Theme.of(context).colorScheme.surface,
-                ),
-                UtilityRow(
-                  icon: Iconsax.designtools,
-                  title: "Glass Theme",
-                  onTap: () {
-                    onOverlayNavigate?.call(OverlayPage.glass);
-                  },
-                ),
-                Divider(
-                  thickness: 3,
-                  color: Theme.of(context).colorScheme.surface,
-                ),
-                Theme(
-                  data: Theme.of(context).copyWith(
-                    splashColor: Colors.transparent,
-                    highlightColor: Colors.transparent,
-                    hoverColor: Colors.transparent,
-                  ),
-                  child: ListTile(
-                    leading: const Icon(Iconsax.colorfilter),
-                    title: const CustomPrimaryText(
-                      text: "Accent Color",
-                      size: 15,
-                    ),
-                    trailing: BlocBuilder<ThemeBloc, ThemeState>(
-                      builder: (context, state) => CircleAvatar(
-                        radius: 12,
-                        backgroundColor: state.useAccent
-                            ? state.accentColor
-                            : theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    onTap: () => showColorPicker(context),
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-              ],
-            ),
-            const SizedBox(height: 25),
-
-            const CustomBoldText(text: "Utilities", size: 17),
-
-            const SizedBox(height: 12),
-
-            _cardContainer(
-              context,
-              children: [
-                const SizedBox(height: 5),
-
                 const CurrencySelectorTile(),
-                Divider(
-                  thickness: 3,
-                  color: Theme.of(context).colorScheme.surface,
+                SettingsRow(
+                  title: 'Notifications and reminders',
+                  icon: Icons.notifications_none_rounded,
+                  onTap: () =>
+                      onOverlayNavigate?.call(OverlayPage.notifications),
                 ),
-                BlocBuilder<MiniPlayerSettingsCubit, double>(
-                  builder: (context, value) {
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Row(
-                        children: const [
-                          SizedBox(width: 15),
-                          Icon(Iconsax.size),
-                          SizedBox(width: 10),
-                          CustomPrimaryText(text: "Font size", size: 15),
-                        ],
-                      ),
-                      trailing: Padding(
-                        padding: const EdgeInsets.only(right: 20),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 120,
-                              child: Slider(
-                                min: 0,
-                                max: 100,
-                                divisions: 100,
-                                value: value,
 
-                                onChanged: (newValue) {
-                                  context
-                                      .read<MiniPlayerSettingsCubit>()
-                                      .update(newValue);
-                                },
-                                thumbColor: Theme.of(
-                                  context,
-                                ).colorScheme.tertiary,
-                                inactiveColor: Theme.of(
-                                  context,
-                                ).colorScheme.secondary,
-                                activeColor: Theme.of(
-                                  context,
-                                ).colorScheme.tertiary,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text("${value.toInt()}%"),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                SettingsRow(
+                  icon: Iconsax.designtools,
+                  title: 'Customization',
+                  onTap: () =>
+                      onOverlayNavigate?.call(OverlayPage.customization),
                 ),
-                Divider(
-                  thickness: 3,
-                  color: Theme.of(context).colorScheme.surface,
-                ),
-                UtilityRow(
+                SettingsRow(
                   icon: Iconsax.card,
                   title: "Default Payment Method",
-                  onTap: () async {
-                    showModalBottomSheet(
-                      context: context,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(16),
-                        ),
-                      ),
-                      builder: (_) => DefaultMethodSheet(),
-                    );
-                  },
+                  onTap: () => chooseDefaultMethod(context),
                 ),
-                Divider(
-                  thickness: 3,
-                  color: Theme.of(context).colorScheme.surface,
+              ],
+            ),
+            const SettingsHeading('Categories'),
+            SettingsPanel(
+              children: [
+                SettingsRow(
+                  icon: Icons.category_outlined,
+                  title: 'Category icons',
+                  onTap: () => manageCategoryIcons(context),
                 ),
-                UtilityRow(
+                SettingsRow(
+                  danger: true,
                   icon: Iconsax.box_remove,
                   title: "Delete Category",
                   onTap: () => _showDeleteCategoryPopup(context),
                 ),
-                Divider(
-                  thickness: 3,
-                  color: Theme.of(context).colorScheme.surface,
-                ),
-                UtilityRow(
+              ],
+            ),
+            const SettingsHeading('Data and app'),
+            SettingsPanel(
+              children: [
+                SettingsRow(
                   icon: Iconsax.import_1,
                   title: "Import",
                   onTap: () => showImportCsvDialog(context),
                 ),
-                Divider(
-                  thickness: 3,
-                  color: Theme.of(context).colorScheme.surface,
-                ),
-                UtilityRow(
+                SettingsRow(
                   icon: Iconsax.export_1,
                   title: "Export",
                   onTap: () => exportTransactionsToCsv(context),
                 ),
-                Divider(
-                  thickness: 3,
-                  color: Theme.of(context).colorScheme.surface,
-                ),
 
-                UtilityRow(
+                SettingsRow(
                   icon: Iconsax.info_circle,
                   title: "About",
 
                   onTap: () => onOverlayNavigate?.call(OverlayPage.about),
                 ),
-                const SizedBox(height: 10),
               ],
             ),
             const SizedBox(height: 20),
           ],
         ),
-      ),
-    );
-  }
-
-  static Widget _cardContainer(
-    BuildContext context, {
-    required List<Widget> children,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Column(children: children),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String value;
-
-  const _InfoRow({
-    required this.icon,
-    required this.title,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: Icon(icon),
-      title: CustomPrimaryText(text: title, size: 15),
-      trailing: CustomPrimaryText(text: value, size: 13),
-    );
-  }
-}
-
-class UtilityRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-
-  const UtilityRow({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Theme(
-      data: Theme.of(context).copyWith(
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-      ),
-      child: ListTile(
-        leading: Icon(icon),
-        title: CustomPrimaryText(text: title, size: 15),
-        trailing: const Icon(Iconsax.arrow_right_3),
-        onTap: onTap,
       ),
     );
   }
@@ -421,8 +170,11 @@ void _showDeleteCategoryPopup(BuildContext context) async {
 
   showModalBottomSheet(
     context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    sheetAnimationStyle: Motion.sheet(context),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(context.settings.number(Option.corners)),
+      ),
     ),
     builder: (context) {
       return StatefulBuilder(
@@ -437,38 +189,30 @@ void _showDeleteCategoryPopup(BuildContext context) async {
                 children: [
                   const Text(
                     "Delete Category?",
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: AppType.section,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
 
                   const SizedBox(height: 8),
                   CustomPrimaryText(
                     text:
                         "All transactions under this category will also be deleted.",
-                    size: 15,
+                    size: AppType.label,
                   ),
 
                   const SizedBox(height: 20),
 
-                  DropdownButtonFormField<String>(
-                    borderRadius: BorderRadius.circular(10),
-                    initialValue: selectedCategoryId,
-                    decoration: InputDecoration(
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      hintText: "Select Category",
-                    ),
-                    items: categories.map((cat) {
-                      return DropdownMenuItem<String>(
-                        value: cat['id'] as String,
-                        child: Text(cat['name'] as String),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        selectedCategoryId = value;
-                      });
+                  ChoiceField<String>(
+                    title: 'Select category',
+                    value: selectedCategoryId,
+                    choices: {
+                      for (final cat in categories)
+                        cat['id'] as String: cat['name'] as String,
                     },
+                    onChanged: (value) =>
+                        setState(() => selectedCategoryId = value),
                   ),
 
                   const SizedBox(height: 20),
@@ -477,6 +221,7 @@ void _showDeleteCategoryPopup(BuildContext context) async {
                     children: [
                       Expanded(
                         child: CustomButtonOne(
+                          type: ButtonType.secondary,
                           text: "Cancel",
                           onTap: () {
                             Navigator.pop(context);
@@ -500,7 +245,17 @@ void _showDeleteCategoryPopup(BuildContext context) async {
                                 }
                               : () async {
                                   final bloc = context.read<TransactionBloc>();
-                                  await deleteCategory(selectedCategoryId!);
+                                  try {
+                                    await deleteCategory(selectedCategoryId!);
+                                  } on MoneyError catch (e) {
+                                    if (context.mounted)
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.message)),
+                                      );
+                                    return;
+                                  }
                                   if (!bloc.isClosed) {
                                     bloc.add(const LoadTransactions());
                                   }

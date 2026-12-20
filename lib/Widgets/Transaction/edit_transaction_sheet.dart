@@ -1,3 +1,10 @@
+import 'release_sheet.dart';
+import 'package:spring_autumn/Widgets/Transaction/category_icons.dart';
+import 'package:spring_autumn/Widgets/Custom/choice_sheet.dart';
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'transaction_controls.dart';
@@ -19,12 +26,14 @@ class EditTransactionSheet extends StatefulWidget {
 }
 
 class _EditTransactionSheetState extends State<EditTransactionSheet> {
+  bool _savingTransaction = false;
   late final TextEditingController titleController;
   late final TextEditingController amountController;
   late final TextEditingController notesController;
 
   late Type selectedType;
   late Method selectedMethod;
+  String? account;
   late String selectedCategory;
   late DateTime selectedDate;
 
@@ -42,6 +51,7 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
 
     selectedType = tx.type;
     selectedMethod = tx.method;
+    account = tx.accountId;
     selectedCategory = tx.categoryId;
     selectedDate = DateTime.fromMillisecondsSinceEpoch(tx.transactionTimestamp);
 
@@ -66,9 +76,11 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Padding(
+      child: AnimatedPadding(
+        duration: Motion.time(context, 130),
+        curve: Motion.ease,
         padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
           left: 16,
           right: 16,
           top: 16,
@@ -94,7 +106,10 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
 
               const Text(
                 'Edit Transaction',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: AppType.section,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
 
               const SizedBox(height: 16),
@@ -121,44 +136,29 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
               ),
               const SizedBox(height: 15),
 
-              DropdownButtonFormField<Method>(
-                initialValue: selectedMethod,
-                borderRadius: BorderRadius.circular(12),
-                icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                decoration: formDecoration(
-                  context,
-                  'Payment Method',
-                  dropdown: true,
-                ),
-                items: Method.values.map((m) {
-                  return DropdownMenuItem<Method>(
-                    value: m,
-                    child: Text(
-                      m.name[0].toUpperCase() + m.name.substring(1),
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                  );
-                }).toList(),
-                onChanged: (v) => setState(() => selectedMethod = v!),
+              ChoiceField<String>(
+                title: 'Account',
+                value: account ?? defaultAccount(selectedMethod.name),
+                choices: activeAccounts,
+                onChanged: (v) => setState(() => account = v),
               ),
-
+              const SizedBox(height: 15),
+              ChoiceField<Method>(
+                title: 'Payment method',
+                value: selectedMethod,
+                choices: {
+                  for (final m in Method.values)
+                    m: m == Method.upi ? 'UPI' : m.displayName,
+                },
+                icon: (v) => choiceIcon(v.name),
+                onChanged: (v) => setState(() => selectedMethod = v),
+              ),
               const SizedBox(height: 12),
-
-              DropdownButtonFormField<String>(
-                initialValue: selectedCategory,
-                borderRadius: BorderRadius.circular(12),
-                icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                decoration: formDecoration(context, 'Category', dropdown: true),
-                items: categories.map((c) {
-                  return DropdownMenuItem<String>(
-                    value: c['id'] as String,
-                    child: Text(
-                      c['name'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                  );
-                }).toList(),
-                onChanged: (v) => setState(() => selectedCategory = v!),
+              CategoryField(
+                rows: categories,
+                selected: selectedCategory,
+                onChanged: (v) => setState(() => selectedCategory = v),
+                reload: _loadCategories,
               ),
 
               const SizedBox(height: 12),
@@ -177,7 +177,6 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
 
               SizedBox(
                 width: double.infinity,
-                height: 45,
                 child: CustomButtonOne(
                   text: "Update Transaction",
                   onTap: _saveChanges,
@@ -206,6 +205,7 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
       notes: notesController.text.trim(),
       type: selectedType,
       method: selectedMethod,
+      accountId: account ?? defaultAccount(selectedMethod.name),
       categoryId: selectedCategory,
       transactionTimestamp: DateTime(
         selectedDate.year,
@@ -215,7 +215,24 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
     );
 
     final bloc = context.read<TransactionBloc>();
-    await updateTransaction(updated);
+    if (_savingTransaction) return;
+    _savingTransaction = true;
+    try {
+      if (!await saveWithSavings(
+        context,
+        (release) => updateTransaction(updated, release: release),
+      ))
+        return;
+    } on MoneyError catch (e) {
+      if (context.mounted) CustomSnackbar.show(context, message: e.message);
+      return;
+    } catch (_) {
+      if (context.mounted)
+        CustomSnackbar.show(context, message: 'Could not save transaction.');
+      return;
+    } finally {
+      _savingTransaction = false;
+    }
     if (!bloc.isClosed)
       bloc.add(
         TransactionUpdated(
@@ -224,7 +241,13 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
         ),
       );
     if (!mounted) return;
-
+    if (context.settings.enabled(Option.haptics)) HapticFeedback.lightImpact();
     Navigator.pop(context);
+    CustomSnackbar.show(
+      context,
+      message: 'Transaction updated',
+      duration: const Duration(milliseconds: 1400),
+      type: SnackbarType.success,
+    );
   }
 }

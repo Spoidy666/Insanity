@@ -1,3 +1,5 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:spring_autumn/Theme/theme.dart';
 import 'dart:ui';
 
@@ -32,7 +34,7 @@ class CustomDrawerButton extends StatelessWidget {
         if (!isGlass) {
           return SizedBox(
             width: double.infinity,
-            height: 45,
+            height: 43,
             child: ElevatedButton(
               onPressed: onTap,
               style: ElevatedButton.styleFrom(
@@ -40,16 +42,21 @@ class CustomDrawerButton extends StatelessWidget {
                 surfaceTintColor: Colors.transparent,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(context.panelRadius),
                 ),
               ),
               child: Row(
                 children: [
                   Icon(i, color: ink, size: 20),
                   const SizedBox(width: 12),
-                  Text(
-                    name,
-                    style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        name,
+                        style: AppType.tileTitle.copyWith(color: ink),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -58,7 +65,7 @@ class CustomDrawerButton extends StatelessWidget {
         }
 
         return ClipRRect(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(context.panelRadius),
           child: BackdropFilter.grouped(
             filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: InkWell(
@@ -67,7 +74,7 @@ class CustomDrawerButton extends StatelessWidget {
                 height: 45,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(context.panelRadius),
                   color: isActive ? background : null,
                   gradient: isActive
                       ? null
@@ -86,10 +93,15 @@ class CustomDrawerButton extends StatelessWidget {
                 child: Row(
                   children: [
                     Icon(i, color: ink, size: 20),
-                    const SizedBox(width: 12),
-                    Text(
-                      name,
-                      style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          name,
+                          style: AppType.tileTitle.copyWith(color: ink),
+                        ),
+                      ),
                     ),
                   ],
                 ),

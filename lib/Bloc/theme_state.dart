@@ -19,9 +19,14 @@ class LoadTheme extends ThemeEvent {}
 
 class ToggleTheme extends ThemeEvent {}
 
-class EnableDarkMode extends ThemeEvent {}
+class SetThemeMode extends ThemeEvent {
+  const SetThemeMode(this.mode);
+  final ThemeMode mode;
+  @override
+  List<Object?> get props => [mode];
+}
 
-class EnableLightMode extends ThemeEvent {}
+class _SystemBrightnessChanged extends ThemeEvent {}
 
 class ToggleAccent extends ThemeEvent {}
 
@@ -48,9 +53,11 @@ class ThemeState extends Equatable {
     tint: .68,
     black: false,
   );
+  final ThemeMode mode;
   final bool isDark, linked;
   final PaletteSettings light, dark;
   const ThemeState({
+    this.mode = ThemeMode.system,
     this.isDark = false,
     this.linked = true,
     this.light = defaults,
@@ -61,7 +68,22 @@ class ThemeState extends Equatable {
   bool get useAccent => current.enabled;
   ThemeData get themeData => InsanityTheme.resolve(isDark, current);
   @override
-  List<Object?> get props => [isDark, linked, light, dark];
+  List<Object?> get props => [mode, isDark, linked, light, dark];
+
+  static bool resolveDark(ThemeMode mode) => switch (mode) {
+    ThemeMode.system =>
+      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+          Brightness.dark,
+    ThemeMode.dark => true,
+    ThemeMode.light => false,
+  };
+  ThemeState withMode(ThemeMode next) => ThemeState(
+    mode: next,
+    isDark: resolveDark(next),
+    linked: linked,
+    light: light,
+    dark: dark,
+  );
 
   factory ThemeState.read(SharedPreferences prefs) {
     PaletteSettings readMode(String mode) => (
@@ -80,8 +102,15 @@ class ThemeState extends Equatable {
       ),
       black: prefs.getBool('amoledBlack') ?? false,
     );
+    // No override means system. Existing explicit choices retain their meaning.
+    final mode = switch (prefs.getBool('isDarkMode')) {
+      null => ThemeMode.system,
+      true => ThemeMode.dark,
+      false => ThemeMode.light,
+    };
     return ThemeState(
-      isDark: prefs.getBool('isDarkMode') ?? false,
+      mode: mode,
+      isDark: resolveDark(mode),
       linked: prefs.getBool('linkPalettes') ?? true,
       light: readMode('light'),
       dark: readMode('dark'),
@@ -89,39 +118,55 @@ class ThemeState extends Equatable {
   }
 }
 
-class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
+class ThemeBloc extends Bloc<ThemeEvent, ThemeState>
+    with WidgetsBindingObserver {
   ThemeBloc({SharedPreferences? preferences})
     : super(
-        preferences == null ? const ThemeState() : ThemeState.read(preferences),
+        preferences == null
+            ? const ThemeState().withMode(ThemeMode.system)
+            : ThemeState.read(preferences),
       ) {
     on<ThemeEvent>(
       _handle,
       transformer: (events, mapper) => events.asyncExpand(mapper),
     );
+    WidgetsBinding.instance.addObserver(this);
     if (preferences == null) add(LoadTheme());
   }
 
+  @override
+  void didChangePlatformBrightness() {
+    if (!isClosed) add(_SystemBrightnessChanged());
+  }
+
+  @override
+  Future<void> close() {
+    WidgetsBinding.instance.removeObserver(this);
+    return super.close();
+  }
+
   Future<void> _handle(ThemeEvent event, Emitter<ThemeState> emit) async {
+    if (event is _SystemBrightnessChanged) {
+      if (state.mode == ThemeMode.system) {
+        emit(state.withMode(ThemeMode.system));
+      }
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
     if (event is LoadTheme) {
       emit(ThemeState.read(prefs));
       return;
     }
-    if (event is ToggleTheme ||
-        event is EnableDarkMode ||
-        event is EnableLightMode) {
-      final dark = event is ToggleTheme
-          ? !state.isDark
-          : event is EnableDarkMode;
-      emit(
-        ThemeState(
-          isDark: dark,
-          linked: state.linked,
-          light: state.light,
-          dark: state.dark,
-        ),
-      );
-      await prefs.setBool('isDarkMode', dark);
+    if (event is ToggleTheme || event is SetThemeMode) {
+      final mode = event is SetThemeMode
+          ? event.mode
+          : (state.isDark ? ThemeMode.light : ThemeMode.dark);
+      emit(state.withMode(mode));
+      if (mode == ThemeMode.system) {
+        await prefs.remove('isDarkMode');
+      } else {
+        await prefs.setBool('isDarkMode', mode == ThemeMode.dark);
+      }
       return;
     }
     final prior = state.current;
@@ -148,6 +193,7 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
 
     emit(
       ThemeState(
+        mode: state.mode,
         isDark: state.isDark,
         linked: linked,
         light: updated(state.light, !state.isDark),

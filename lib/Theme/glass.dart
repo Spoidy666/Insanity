@@ -33,15 +33,15 @@ class GlassConfig {
   }
 }
 
-ValueNotifier<GlassConfig> glassConfig = ValueNotifier(
-  const GlassConfig(
-    navbar: false,
-    fab: false,
-    button: false,
-    snackbar: false,
-    drawer: false,
-  ),
+const defaultGlassConfig = GlassConfig(
+  navbar: false,
+  fab: false,
+  button: false,
+  snackbar: true,
+  drawer: false,
 );
+
+final glassConfig = ValueNotifier(defaultGlassConfig);
 
 Future<void> saveGlassConfig(GlassConfig config) async {
   final prefs = await SharedPreferences.getInstance();
@@ -57,10 +57,10 @@ Future<void> loadGlassConfig() async {
   final prefs = await SharedPreferences.getInstance();
 
   glassConfig.value = GlassConfig(
-    navbar: prefs.getBool('glass_navbar') ?? false,
-    fab: prefs.getBool('glass_fab') ?? false,
-    button: prefs.getBool('glass_button') ?? false,
-    snackbar: prefs.getBool('glass_snackbar') ?? false,
-    drawer: prefs.getBool('glass_drawer') ?? false,
+    navbar: prefs.getBool('glass_navbar') ?? defaultGlassConfig.navbar,
+    fab: prefs.getBool('glass_fab') ?? defaultGlassConfig.fab,
+    button: prefs.getBool('glass_button') ?? defaultGlassConfig.button,
+    snackbar: prefs.getBool('glass_snackbar') ?? defaultGlassConfig.snackbar,
+    drawer: prefs.getBool('glass_drawer') ?? defaultGlassConfig.drawer,
   );
 }

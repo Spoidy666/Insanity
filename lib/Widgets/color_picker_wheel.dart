@@ -1,3 +1,8 @@
+import 'package:spring_autumn/Widgets/Custom/custom_toggle.dart';
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
+import 'package:spring_autumn/Widgets/Custom/custom_button_one.dart';
+import 'package:spring_autumn/Theme/motion.dart';
 import '../Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +50,7 @@ Future<void> showColorPicker(BuildContext context) async {
       .toList();
   final result = await showModalBottomSheet<ApplyPalette>(
     context: context,
+    sheetAnimationStyle: Motion.sheet(context),
     useSafeArea: true,
     isScrollControlled: true,
     backgroundColor:
@@ -52,8 +58,10 @@ Future<void> showColorPicker(BuildContext context) async {
         (Theme.of(context).brightness == Brightness.dark
             ? const Color(0xff161618)
             : Theme.of(context).colorScheme.surface),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(context.settings.number(Option.corners)),
+      ),
     ),
     builder: (_) => AccentPickerSheet(
       initial: bloc.state.current,
@@ -101,7 +109,7 @@ class _AccentPickerSheetState extends State<AccentPickerSheet> {
   });
 
   Future<void> editHex() async {
-    final value = await showDialog<Color>(
+    final value = await showMotionDialog<Color>(
       context: context,
       builder: (_) => _HexDialog(
         initial: enabled
@@ -207,7 +215,10 @@ class _AccentPickerSheetState extends State<AccentPickerSheet> {
                 const Expanded(
                   child: Text(
                     'Accent color',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: AppType.title,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -235,7 +246,9 @@ class _AccentPickerSheetState extends State<AccentPickerSheet> {
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         color: fill,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(
+                          context.panelRadius,
+                        ),
                       ),
                       child: Row(
                         children: [
@@ -243,26 +256,14 @@ class _AccentPickerSheetState extends State<AccentPickerSheet> {
                             Expanded(
                               child: Semantics(
                                 selected: tab == custom,
-                                child: TextButton(
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: scheme.onSurface,
-                                    backgroundColor: tab == custom
-                                        ? scheme.surface
-                                        : Colors.transparent,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  onPressed: () => setState(() {
+                                child: CustomButtonOne(
+                                  type: ButtonType.segment,
+                                  selected: tab == custom,
+                                  text: tab ? 'Custom' : 'Presets',
+                                  onTap: () => setState(() {
                                     custom = tab;
                                     if (tab) enabled = true;
                                   }),
-                                  child: Text(
-                                    tab ? 'Custom' : 'Presets',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
                                 ),
                               ),
                             ),
@@ -334,18 +335,18 @@ class _AccentPickerSheetState extends State<AccentPickerSheet> {
                         ],
                       ),
                       if (dark)
-                        SwitchListTile(
+                        CustomToggle(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('AMOLED black'),
-                          activeThumbColor: preview.tertiary,
+                          accent: preview.tertiary,
                           value: black,
                           onChanged: (value) => setState(() => black = value),
                         ),
                     ],
-                    SwitchListTile(
+                    CustomToggle(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Link light and dark colors'),
-                      activeThumbColor: preview.tertiary,
+                      accent: preview.tertiary,
                       subtitle: Text(
                         linked
                             ? 'Apply to both modes'
@@ -363,38 +364,25 @@ class _AccentPickerSheetState extends State<AccentPickerSheet> {
             ),
             Row(
               children: [
-                TextButton(
-                  onPressed: enabled
-                      ? () => setState(() {
-                          enabled = false;
-                          custom = false;
-                        })
-                      : null,
-                  style: TextButton.styleFrom(
-                    foregroundColor: scheme.onSurface,
+                Expanded(
+                  child: CustomButtonOne(
+                    text: 'Use default',
+                    type: ButtonType.secondary,
+                    onTap: enabled
+                        ? () => setState(() {
+                            enabled = false;
+                            custom = false;
+                          })
+                        : null,
                   ),
-                  child: const Text('Use default'),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: _ink(accent),
-                      minimumSize: const Size(0, 50),
-                      side: BorderSide(
-                        color: scheme.onSurface.withValues(alpha: .15),
-                      ),
-                    ),
-                    onPressed: () =>
+                  child: CustomButtonOne(
+                    text: 'Apply',
+                    background: accent,
+                    onTap: () =>
                         Navigator.pop(context, ApplyPalette(draft, linked)),
-                    child: const Text(
-                      'Apply',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                      ),
-                    ),
                   ),
                 ),
               ],
@@ -414,7 +402,7 @@ class _ThemePreview extends StatelessWidget {
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       color: colors.surface,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(context.panelRadius),
       border: Border.all(color: colors.outlineVariant),
     ),
     child: Column(
@@ -442,7 +430,7 @@ class _ThemePreview extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: colors.surfaceContainer,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(context.panelRadius),
           ),
           child: Row(
             children: [
@@ -486,7 +474,7 @@ class _AccentSample extends StatelessWidget {
     final ink = _ink(color);
     return Material(
       color: color,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(context.panelRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onEdit,
@@ -590,16 +578,12 @@ class _HexDialogState extends State<_HexDialog> {
         onFieldSubmitted: (_) => submit(),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
-          child: const Text('Cancel'),
+        CustomButtonOne(
+          text: 'Cancel',
+          type: ButtonType.secondary,
+          onTap: () => Navigator.pop(context),
         ),
-        TextButton(
-          onPressed: hex.length == 6 ? submit : null,
-          style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
-          child: const Text('Done'),
-        ),
+        CustomButtonOne(text: 'Done', onTap: hex.length == 6 ? submit : null),
       ],
     );
   }

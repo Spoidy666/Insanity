@@ -1,542 +1,470 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
 import 'package:iconsax/iconsax.dart';
-import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
-import 'package:spring_autumn/Widgets/Custom/custom_bold_text.dart';
-import 'package:spring_autumn/Widgets/Custom/custom_scroll_physics.dart';
+import 'package:uuid/uuid.dart';
+import '../Bloc/Settings/customization.dart';
+import '../Bloc/currency/currency_cubit.dart';
+import '../Bloc/savings_cubit.dart';
+import '../Bloc/transactions/transaction_bloc.dart';
+import '../Bloc/transactions/transaction__event.dart';
+import '../Database/database_helper.dart' show refreshAccounts;
+import '../Database/savings_store.dart';
+import '../Model/savings.dart';
+import '../Theme/app_type.dart';
+import '../Theme/theme.dart';
+import '../Theme/motion.dart';
+import '../Widgets/Custom/choice_sheet.dart';
+import '../Widgets/Custom/custom_button_one.dart';
+import '../Widgets/Custom/custom_date_picker.dart';
+import '../Widgets/Custom/custom_text_field.dart';
+import '../Widgets/Custom/settings_panel.dart';
+part 'saving_forms.dart';
+part 'saving_history.dart';
 
-// Dummy Model for Savings
-class SavingsGoal {
-  final String id;
-  final String title;
-  final IconData icon;
-  final double currentAmount;
-  final double targetAmount;
-  final Color iconColor;
-
-  SavingsGoal({
-    required this.id,
-    required this.title,
-    required this.icon,
-    required this.currentAmount,
-    required this.targetAmount,
-    required this.iconColor,
-  });
-
-  double get progress => (currentAmount / targetAmount).clamp(0.0, 1.0);
+const _icons = <String, IconData>{
+  'reserve': Icons.savings_outlined,
+  'laptop': Icons.laptop_mac_rounded,
+  'bike': Icons.two_wheeler_rounded,
+  'security': Icons.shield_outlined,
+  'home': Icons.home_outlined,
+  'travel': Icons.flight_takeoff_rounded,
+  'car': Icons.directions_car_outlined,
+  'education': Icons.school_outlined,
+  'phone': Icons.phone_android,
+  'gift': Icons.card_giftcard,
+  'health': Icons.favorite_outline,
+  'cash': Icons.payments_outlined,
+  'bank': Icons.account_balance_outlined,
+  'wallet': Icons.account_balance_wallet_outlined,
+};
+final _date = DateFormat('d MMM yyyy');
+String _name(Enum v) => v.name[0].toUpperCase() + v.name.substring(1);
+String _money(BuildContext context, int cents) =>
+    context.read<CurrencyCubit>().state.moneyFormat().format(cents / 100);
+String _next(BuildContext context, Overview data, Goal goal) {
+  if (goal.status != GoalStatus.active) return _name(goal.status);
+  if (goal.reached) return 'Target reached';
+  final plan = data.plan(goal);
+  if (plan == null)
+    return goal.target == null
+        ? 'General savings'
+        : '${_money(context, goal.remaining!)} to go';
+  final day = plan.due.isBefore(data.today)
+      ? 'Overdue'
+      : plan.due == data.today
+      ? 'Due today'
+      : 'Due ${_date.format(plan.due)}';
+  return '$day  ·  ${_money(context, plan.amount)}';
 }
 
-// Dummy Data Notifier
-final ValueNotifier<List<SavingsGoal>> dummyGoalsNotifier = ValueNotifier([
-  SavingsGoal(
-    id: '1',
-    title: 'Emergency Fund',
-    icon: Iconsax.safe_home,
-    currentAmount: 2500,
-    targetAmount: 5000,
-    iconColor: Colors.blueAccent,
-  ),
-  SavingsGoal(
-    id: '2',
-    title: 'New Laptop',
-    icon: Iconsax.monitor,
-    currentAmount: 800,
-    targetAmount: 2000,
-    iconColor: Colors.purpleAccent,
-  ),
-  SavingsGoal(
-    id: '3',
-    title: 'Japan Vacation',
-    icon: Iconsax.airplane,
-    currentAmount: 3200,
-    targetAmount: 4000,
-    iconColor: Colors.orangeAccent,
-  ),
-  SavingsGoal(
-    id: '4',
-    title: 'Car Downpayment',
-    icon: Iconsax.car,
-    currentAmount: 1500,
-    targetAmount: 10000,
-    iconColor: Colors.greenAccent,
-  ),
-]);
+enum SavingsRoute { accounts, account, goal, archived }
 
-void showAddSavingSheet(BuildContext context) {
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+class SavingsNavigation extends InheritedWidget {
+  final void Function(Widget, SavingsRoute) open;
+  final VoidCallback close;
+  const SavingsNavigation({
+    super.key,
+    required super.child,
+    required this.open,
+    required this.close,
+  });
+  static SavingsNavigation? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SavingsNavigation>();
+  @override
+  bool updateShouldNotify(SavingsNavigation oldWidget) => false;
+}
+
+void _push(BuildContext context, Widget page) {
+  final shell = SavingsNavigation.of(context);
+  if (shell != null) {
+    shell.open(
+      page,
+      page is _Detail
+          ? (page.account ? SavingsRoute.account : SavingsRoute.goal)
+          : page is _Archived
+          ? SavingsRoute.archived
+          : SavingsRoute.accounts,
+    );
+    return;
+  }
+  Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      transitionDuration: Motion.page(context),
+      reverseTransitionDuration: Motion.page(context),
+      pageBuilder: (_, __, ___) => page,
+      transitionsBuilder: (_, a, __, child) => SlideTransition(
+        position: Tween(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).chain(CurveTween(curve: Motion.ease)).animate(a),
+        child: child,
+      ),
     ),
-    builder: (context) => const AddSavingSheet(),
   );
 }
 
-class AddSavingSheet extends StatefulWidget {
-  const AddSavingSheet({super.key});
-
-  @override
-  State<AddSavingSheet> createState() => _AddSavingSheetState();
-}
-
-class _AddSavingSheetState extends State<AddSavingSheet> {
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _amountController = TextEditingController();
-
-  final List<IconData> _icons = [
-    Iconsax.safe_home,
-    Iconsax.airplane,
-    Iconsax.car,
-    Iconsax.monitor,
-    Iconsax.mobile,
-    Iconsax.shopping_bag,
-    Iconsax.book,
-    Iconsax.heart,
-  ];
-
-  final List<Color> _colors = [
-    Colors.blueAccent,
-    Colors.purpleAccent,
-    Colors.orangeAccent,
-    Colors.greenAccent,
-    Colors.pinkAccent,
-    Colors.redAccent,
-    Colors.cyanAccent,
-    Colors.yellowAccent,
-  ];
-
-  late IconData _selectedIcon;
-  late Color _selectedColor;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedIcon = _icons.first;
-    _selectedColor = _colors.first;
-  }
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _amountController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (_titleController.text.trim().isEmpty ||
-        _amountController.text.trim().isEmpty) {
-      return;
-    }
-
-    final targetAmount = double.tryParse(_amountController.text) ?? 0.0;
-    if (targetAmount <= 0) return;
-
-    final newGoal = SavingsGoal(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: _titleController.text.trim(),
-      icon: _selectedIcon,
-      currentAmount: 0,
-      targetAmount: targetAmount,
-      iconColor: _selectedColor,
-    );
-
-    dummyGoalsNotifier.value = [...dummyGoalsNotifier.value, newGoal];
-    Navigator.pop(context);
-  }
-
+class _Data extends StatelessWidget {
+  final Widget Function(Overview) builder;
+  const _Data(this.builder);
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-        left: 20,
-        right: 20,
-        top: 20,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const CustomBoldText(text: "New Savings Goal", size: 22),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _titleController,
-            decoration: InputDecoration(
-              labelText: "Goal Title",
-              filled: true,
-              fillColor: Theme.of(context).colorScheme.surfaceContainer,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amountController,
-            keyboardType: TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: "Target Amount",
-              filled: true,
-              fillColor: Theme.of(context).colorScheme.surfaceContainer,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            "Select Icon",
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysicsModified(),
-            child: Row(
-              children: _icons.map((icon) {
-                final isSelected = _selectedIcon == icon;
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedIcon = icon),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 12),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? _selectedColor.withValues(alpha: 0.2)
-                          : Theme.of(context).colorScheme.surfaceContainer,
-                      shape: BoxShape.circle,
-                      border: isSelected
-                          ? Border.all(color: _selectedColor, width: 2)
-                          : null,
-                    ),
-                    child: Icon(
-                      icon,
-                      color: isSelected
-                          ? _selectedColor
-                          : Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            "Select Color",
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysicsModified(),
-            child: Row(
-              children: _colors.map((color) {
-                final isSelected = _selectedColor == color;
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedColor = color),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 12),
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: isSelected
-                          ? Border.all(color: Colors.white, width: 3)
-                          : null,
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 30),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              onPressed: _save,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.tertiary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(
-                "Create Goal",
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onTertiary,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-        ],
-      ),
-    );
-  }
-}
-
-class SavingsPage extends StatefulWidget {
-  const SavingsPage({super.key});
-
-  @override
-  State<SavingsPage> createState() => _SavingsPageState();
-}
-
-class _SavingsPageState extends State<SavingsPage>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-
-    return BlocBuilder<CurrencyCubit, AppCurrency>(
-      builder: (context, currency) {
-        final formatter = currency.moneyFormat();
-
-        return ValueListenableBuilder<List<SavingsGoal>>(
-          valueListenable: dummyGoalsNotifier,
-          builder: (context, goals, _) {
-            final totalSaved = goals.fold<double>(
-              0,
-              (sum, item) => sum + item.currentAmount,
-            );
-            final totalTarget = goals.fold<double>(
-              0,
-              (sum, item) => sum + item.targetAmount,
-            );
-            final totalProgress = totalTarget > 0
-                ? (totalSaved / totalTarget).clamp(0.0, 1.0)
-                : 0.0;
-
-            return Scaffold(
-              body: CustomScrollView(
-                physics: const BouncingScrollPhysicsModified(),
-                slivers: [
-                  // Header / Total Savings Hero Card
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
-                      child: Card(
-                        color: Theme.of(context).colorScheme.surfaceContainer,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        elevation: 0,
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                "Total Savings",
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: Theme.of(context).colorScheme.onSurface
-                                      .withValues(alpha: 0.7),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              CustomBoldText(
-                                text: formatter.format(totalSaved),
-                                size: 32,
-                              ),
-                              const SizedBox(height: 20),
-                              // Global Progress Bar
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: LinearProgressIndicator(
-                                  value: totalProgress,
-                                  minHeight: 10,
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.surface,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    Theme.of(context).colorScheme.tertiary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    "Goal: ${formatter.format(totalTarget)}",
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                  Text(
-                                    "${(totalProgress * 100).toStringAsFixed(1)}%",
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.tertiary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Title for the list
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const CustomBoldText(text: "Your Goals", size: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Goals List
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final goal = goals[index];
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 6,
-                        ),
-                        child: InkWell(
-                          onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  "Normal tapping functionality for ${goal.title} coming soon!",
-                                ),
-                              ),
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Card(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainer,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            elevation: 0,
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: goal.iconColor.withValues(
-                                            alpha: 0.15,
-                                          ),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Icon(
-                                          goal.icon,
-                                          color: goal.iconColor,
-                                          size: 24,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            CustomBoldText(
-                                              text: goal.title,
-                                              size: 17,
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              "${formatter.format(goal.currentAmount)} / ${formatter.format(goal.targetAmount)}",
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurface
-                                                    .withValues(alpha: 0.6),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                          child: LinearProgressIndicator(
-                                            value: goal.progress,
-                                            minHeight: 8,
-                                            backgroundColor: Theme.of(
-                                              context,
-                                            ).colorScheme.surface,
-                                            valueColor:
-                                                AlwaysStoppedAnimation<Color>(
-                                                  goal.iconColor,
-                                                ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Text(
-                                        "${(goal.progress * 100).toStringAsFixed(1)}%",
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: goal.iconColor,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }, childCount: goals.length),
-                  ),
-
-                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
-                ],
-              ),
-            );
-          },
-        );
+    context.watch<CurrencyCubit>();
+    context.watchSection(Section.appearance);
+    final cubit = context.watch<SavingsCubit>();
+    return FutureBuilder<Overview>(
+      future: cubit.state,
+      builder: (_, s) {
+        if (s.hasError)
+          return Center(
+            child: CustomButtonOne(text: 'Retry savings', onTap: cubit.refresh),
+          );
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        return builder(s.requireData);
       },
     );
   }
+}
+
+class SavingsPage extends StatelessWidget {
+  const SavingsPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: _Data((data) {
+      final visible = data.goals
+          .where((g) => g.status != GoalStatus.archived)
+          .toList();
+      final archived = data.goals.length - visible.length;
+      final c = Theme.of(context).colorScheme;
+      final radius = context.settings.number(Option.corners);
+      return ListView.builder(
+        key: const PageStorageKey('savings'),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 164),
+        itemCount: visible.length + 2,
+        itemBuilder: (_, i) {
+          if (i == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    color: c.surfaceContainer,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Total saved',
+                              style: AppType.tileTitle,
+                            ),
+                          ),
+                          Icon(Icons.savings_outlined, color: c.tertiary),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _money(context, data.reserved),
+                          style: const TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _bar(data.total > 0 ? data.reserved / data.total : 0),
+                      const SizedBox(height: 10),
+                      Text(
+                        '${_money(context, data.total - data.reserved)} available across accounts',
+                        style: AppType.tileSubtitle,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SettingsPanel(
+                  children: [
+                    SettingsRow(
+                      title: 'Accounts',
+                      icon: Icons.account_balance_wallet_outlined,
+                      value: null,
+                      onTap: () => _push(context, const AccountsPage()),
+                    ),
+                  ],
+                ),
+                const SettingsHeading('Savings goals'),
+              ],
+            );
+          }
+          if (i <= visible.length) return _GoalCard(visible[i - 1], data);
+          return Column(
+            children: [
+              if (visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 22),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Set money aside for a purchase or build a general reserve.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 14),
+                      CustomButtonOne(
+                        text: 'Create savings',
+                        onTap: () => showAddSavingSheet(context),
+                      ),
+                    ],
+                  ),
+                ),
+              if (archived > 0)
+                CustomButtonOne(
+                  text: 'Archived ($archived)',
+                  type: ButtonType.inline,
+                  onTap: () => _push(context, const _Archived()),
+                ),
+            ],
+          );
+        },
+      );
+    }),
+  );
+}
+
+class _Archived extends StatelessWidget {
+  const _Archived();
+  @override
+  Widget build(BuildContext context) => _screen(
+    context,
+    'Archived savings',
+    _Data(
+      (d) => ListView(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 108),
+        children: [
+          for (final g in d.goals)
+            if (g.status == GoalStatus.archived) _GoalCard(g, d),
+          if (!d.goals.any((g) => g.status == GoalStatus.archived))
+            const Center(child: Text('No archived goals')),
+        ],
+      ),
+    ),
+  );
+}
+
+Widget _screen(BuildContext context, String title, Widget body) =>
+    SavingsNavigation.of(context) != null
+    ? body
+    : Scaffold(
+        appBar: AppBar(
+          title: Text(title),
+          leading: IconButton(
+            tooltip: 'Back',
+            icon: Icon(
+              Iconsax.arrow_left_2,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ),
+        body: SafeArea(child: body),
+      );
+Widget _bar(double value) => Builder(
+  builder: (context) {
+    final c = Theme.of(context).colorScheme;
+    return LinearProgressIndicator(
+      value: value.clamp(0.0, 1.0),
+      minHeight: 7,
+      color: c.tertiary,
+      backgroundColor: c.onSurface.withValues(alpha: .10),
+      borderRadius: BorderRadius.circular(context.panelRadius),
+    );
+  },
+);
+
+class _GoalCard extends StatelessWidget {
+  final Goal goal;
+  final Overview data;
+  final bool detail;
+  const _GoalCard(this.goal, this.data, {this.detail = false});
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final plan = data.plan(goal);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: c.surfaceContainer,
+        borderRadius: BorderRadius.circular(context.panelRadius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: detail ? null : () => _push(context, _Detail(goal.id)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SettingsIcon(_icons[goal.icon]!),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(goal.name, style: AppType.heading)),
+                    if (!detail) const Icon(Icons.chevron_right_rounded),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(_money(context, goal.saved), style: AppType.pageTitle),
+                    if (goal.target != null)
+                      Text(
+                        ' / ${_money(context, goal.target!)}',
+                        style: AppType.tileSubtitle.copyWith(
+                          color: c.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+                if (goal.target != null) ...[
+                  const SizedBox(height: 9),
+                  _bar(goal.progress),
+                ],
+                const SizedBox(height: 10),
+                Text(
+                  _next(context, data, goal),
+                  style: AppType.tileSubtitle.copyWith(
+                    color: plan != null && plan.due.isBefore(data.today)
+                        ? c.error
+                        : c.onSurfaceVariant,
+                  ),
+                ),
+                if (detail && plan != null)
+                  Text(
+                    '${_name(goal.frequency)}${plan.completion == null ? '' : ' · ${goal.deadline == null ? "Estimated" : "Target"} ${_date.format(plan.completion!)}'}',
+                    style: AppType.tileSubtitle,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AccountsPage extends StatefulWidget {
+  const AccountsPage({super.key});
+  @override
+  State<AccountsPage> createState() => _AccountsPageState();
+}
+
+class _AccountsPageState extends State<AccountsPage> {
+  String filter = 'All';
+  bool matches(Account a) => a.archived
+      ? filter == 'Archived'
+      : filter == 'All' || filter == a.kind.name;
+  @override
+  Widget build(BuildContext context) => _screen(
+    context,
+    'Accounts',
+    _Data(
+      (data) => ListView(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 108),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(
+                context.settings.number(Option.corners),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Total across accounts',
+                  style: AppType.tileSubtitle,
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _money(context, data.total),
+                    style: AppType.pageTitle,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _bar(data.total > 0 ? data.reserved / data.total : 0),
+                const SizedBox(height: 12),
+                for (final item in [
+                  ('Available', data.total - data.reserved),
+                  ('In savings', data.reserved),
+                ])
+                  Row(
+                    children: [
+                      Expanded(child: Text(item.$1)),
+                      Flexible(
+                        child: FittedBox(
+                          child: Text(
+                            _money(context, item.$2),
+                            style: AppType.tileTitle,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          ChoiceField<String>(
+            title: 'Show accounts',
+            value: filter,
+            choices: const {
+              'All': 'All active accounts',
+              'cash': 'Cash',
+              'bank': 'Banks',
+              'wallet': 'Digital wallets',
+              'Archived': 'Archived accounts',
+            },
+            onChanged: (v) => setState(() => filter = v),
+          ),
+          const SettingsHeading('Balances'),
+          if (!data.accounts.any(matches))
+            const Text('No accounts in this group.')
+          else
+            SettingsPanel(
+              children: [
+                for (final a in data.accounts.where(matches))
+                  SettingsRow(
+                    icon: _icons[a.icon],
+                    title: a.name,
+                    value: _money(context, a.balance),
+                    onTap: () => _push(context, _Detail(a.id, account: true)),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 16),
+          CustomButtonOne(
+            text: 'Add account',
+            icon: Icons.add,
+            onTap: () => _form(context, const _Editor(_Action.account)),
+          ),
+          const SizedBox(height: 10),
+          CustomButtonOne(
+            text: 'Transfer',
+            type: ButtonType.secondary,
+            icon: Icons.swap_horiz_rounded,
+            onTap: () => _form(context, _Editor(_Action.transfer, data: data)),
+          ),
+        ],
+      ),
+    ),
+  );
 }

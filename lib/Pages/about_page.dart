@@ -1,3 +1,5 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -25,7 +27,7 @@ class AboutPage extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(context.panelRadius),
                   color: Theme.of(context).colorScheme.surfaceContainer,
                 ),
                 child: Column(
@@ -45,8 +47,14 @@ class AboutPage extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: const [
-                            CustomPrimaryText(text: "Developer", size: 14),
-                            CustomBoldText(text: "Spoidy", size: 18),
+                            CustomPrimaryText(
+                              text: "Developer",
+                              size: AppType.body,
+                            ),
+                            CustomBoldText(
+                              text: "Spoidy",
+                              size: AppType.section,
+                            ),
                           ],
                         ),
                       ],
@@ -117,7 +125,7 @@ class _AboutContainerState extends State<AboutContainer> {
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(context.panelRadius),
           color: Theme.of(context).colorScheme.surfaceContainer,
         ),
         child: Column(
@@ -128,13 +136,13 @@ class _AboutContainerState extends State<AboutContainer> {
               backgroundImage: AssetImage('assets/icon/app_icon.webp'),
             ),
             const SizedBox(height: 8),
-            const CustomBoldText(text: "Insanity", size: 20),
+            const CustomBoldText(text: "Insanity", size: AppType.title),
             const SizedBox(height: 4),
             CustomPrimaryText(
               text: _version.isEmpty
                   ? "Loading version..."
                   : "Version $_version",
-              size: 13,
+              size: AppType.caption,
             ),
             const SizedBox(height: 20),
           ],

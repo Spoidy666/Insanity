@@ -1,56 +1,85 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:flutter/material.dart';
-import 'package:spring_autumn/Model/transaction_model.dart';
+import 'package:flutter/services.dart';
+import '../Model/transaction_model.dart';
+import '../Theme/motion.dart';
 
 class TypeToggleTab extends StatelessWidget {
   final Type selected;
   final ValueChanged<Type> onChanged;
-
   const TypeToggleTab({
     super.key,
     required this.selected,
     required this.onChanged,
   });
-
   @override
   Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(context.panelRadius);
     return Container(
       height: 44,
       margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(10),
+        color: c.surfaceContainer,
+        borderRadius: radius,
       ),
-      child: Row(
-        children: Type.values.map((type) {
-          final isActive = selected == type;
-
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(type),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeInOutCubic,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedAlign(
+            alignment: selected.index == 0
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.centerEnd,
+            duration: Motion.select(context),
+            curve: Motion.ease,
+            child: FractionallySizedBox(
+              widthFactor: .5,
+              heightFactor: 1,
+              child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: isActive
-                      ? Theme.of(context).colorScheme.secondary
-                      : Theme.of(context).colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  type.name[0].toUpperCase() + type.name.substring(1),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: isActive
-                        ? Colors.white
-                        : Theme.of(context).colorScheme.tertiary,
-                  ),
+                  color: c.tertiary,
+                  borderRadius: radius,
                 ),
               ),
             ),
-          );
-        }).toList(),
+          ),
+          Row(
+            children: [
+              for (final type in Type.values)
+                Expanded(
+                  child: Semantics(
+                    selected: selected == type,
+                    button: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (selected != type) {
+                          if (context.settings.enabled(Option.haptics))
+                            HapticFeedback.selectionClick();
+                          onChanged(type);
+                        }
+                      },
+                      child: Center(
+                        child: AnimatedDefaultTextStyle(
+                          duration: Motion.select(context),
+                          style: Theme.of(context).textTheme.labelLarge!
+                              .copyWith(
+                                color: selected == type
+                                    ? c.onTertiary
+                                    : c.onSurface,
+                                fontWeight: FontWeight.w600,
+                              ),
+                          child: Text(
+                            type.name[0].toUpperCase() + type.name.substring(1),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

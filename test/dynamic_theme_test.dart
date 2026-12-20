@@ -1,3 +1,14 @@
+import 'package:spring_autumn/Bloc/savings_cubit.dart';
+import 'package:spring_autumn/Database/savings_store.dart';
+import 'package:spring_autumn/Model/savings.dart';
+import 'package:spring_autumn/Widgets/Graphs/piechart.dart';
+import 'package:spring_autumn/Widgets/Graphs/bar_graph.dart';
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Bloc/Settings/font_size.dart';
+import 'package:spring_autumn/Bloc/profile/profile_cubit.dart';
+import 'package:spring_autumn/main.dart' as app;
+import 'package:spring_autumn/Model/transaction_model.dart' as model;
+import 'package:iconsax/iconsax.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
@@ -11,12 +22,45 @@ import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction_state.dart';
 import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
 import 'package:spring_autumn/Pages/main_page.dart';
+import 'package:spring_autumn/Pages/savings_page.dart';
 import 'package:spring_autumn/Pages/home_page.dart';
 import 'package:spring_autumn/Theme/theme.dart';
 
 import 'package:spring_autumn/Database/ledger_queries.dart';
 
+class _Savings extends Fake implements SavingsStore {
+  @override
+  Future<Overview> overview() async => Overview(
+    [const Account(cashId, 'Cash', 'cash', AccountKind.cash, 258000, 8000, 0)],
+    [
+      Goal(
+        id: 'g',
+        name: 'Bike',
+        icon: 'bike',
+        start: DateTime(2026),
+        saved: 8000,
+      ),
+    ],
+    {'g/default-cash': 8000},
+    {},
+    DateTime.now(),
+  );
+  @override
+  Future<List<RowData>> history(
+    String id, {
+    required bool goal,
+    RowData? after,
+  }) async => [];
+}
+
 class _SampleQueries implements LedgerQueries {
+  @override
+  Future<MonthSummary> summary(Scope scope) async => (
+    income: 4500.0,
+    expense: 1920.0,
+    largest: 850.0,
+    days: {19: -120.0, 18: 4500.0, 17: -850.0, 16: -300.0, 15: -650.0},
+  );
   @override
   Future<List<TxRow>> rows(Scope scope, Cursor? after, int limit) async {
     final titles = ['Coffee', 'Freelance', 'Groceries', 'Metro pass', 'Books'];
@@ -38,6 +82,8 @@ class _SampleQueries implements LedgerQueries {
     ].where(scope.includes).toList();
   }
 
+  @override
+  Future<int> count(Scope scope) async => (await rows(scope, null, 25)).length;
   @override
   Future<double> net(Scope scope) async => 2580;
   @override
@@ -161,6 +207,187 @@ void main() {
       expect(restored.themeData, same(restored.themeData));
     },
   );
+  Future<void> openApp(WidgetTester tester, {bool savings = false}) async {
+    SharedPreferences.setMockInitialValues({});
+    app.defaultMethod = model.Method.cash;
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider(create: (_) => ThemeBloc(preferences: prefs)),
+          BlocProvider<TransactionBloc>(create: (_) => _Transactions()),
+          BlocProvider(create: (_) => CurrencyCubit()),
+          if (savings)
+            BlocProvider(
+              create: (ctx) =>
+                  SavingsCubit(_Savings(), ctx.read<TransactionBloc>()),
+            ),
+          BlocProvider(create: (_) => ProfileCubit()),
+          BlocProvider(create: (_) => FontSizeCubit(prefs)),
+          BlocProvider(create: (_) => CustomizationCubit(prefs)),
+        ],
+        child: MaterialApp(theme: darkmode, home: const MainPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'Ledger charts, category drill down and app bar search stay scoped',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await openApp(tester);
+      await tester.tap(find.text('Expenses').last);
+      await tester.pumpAndSettle();
+      final donut = find.byType(CategoryDonut);
+      expect(donut, findsOneWidget);
+      expect(find.text('100.0%'), findsNothing);
+      await tester.tapAt(tester.getCenter(donut) + const Offset(82, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('100.0%'), findsOneWidget);
+      await tester.drag(donut, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(find.byType(CategoryBars), findsOneWidget);
+      await tester.tap(find.text('View breakdown'));
+      await tester.pumpAndSettle();
+      expect(find.text('Expenses by category'), findsOneWidget);
+      await tester.tap(find.text('100.0%').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Books').hitTestable(), findsOneWidget);
+      expect(find.text('Freelance'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search transactions'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byTooltip('Close search'),
+          matching: find.byIcon(Iconsax.arrow_left_2),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('View breakdown'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'misc');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('4 results'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'free');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('0 results'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close search'));
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.byType(CategoryBars), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('View breakdown'), findsOneWidget);
+      expect(find.byType(CategoryBars), findsOneWidget);
+      await tester.tap(find.text('Wallet').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Freelance'), findsOneWidget);
+      expect(find.text('Coffee'), findsNothing);
+    },
+  );
+  testWidgets(
+    'Goal slides inside the main bars and Accounts opens from details',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(340, 720);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await openApp(tester, savings: true);
+      expect(find.text('Available balance'), findsOneWidget);
+      expect(find.text('In savings'), findsOneWidget);
+      await tester.tap(find.text('Savings').last);
+      await tester.pumpAndSettle();
+      final nav = tester.getCenter(find.text('Home').last);
+      await tester.tap(find.text('Bike'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(tester.getCenter(find.text('Home').last), nav);
+      await tester.pumpAndSettle();
+      expect(find.text('Savings details'), findsOneWidget);
+      expect(find.text('Add money'), findsOneWidget);
+      await tester.tap(find.text('Accounts').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Total across accounts'), findsOneWidget);
+      await tester.tap(find.text('Cash').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Savings allocation'), findsOneWidget);
+      await tester.tap(find.text('Bike'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Account activity'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+  testWidgets('Accounts carries an opaque background during its slide', (
+    tester,
+  ) async {
+    await openApp(tester, savings: true);
+    await tester.tap(find.text('Accounts').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    final accounts = find.byType(AccountsPage);
+    final x = tester.getTopLeft(accounts).dx;
+    expect(x, greaterThan(0));
+    expect(x, lessThan(tester.getSize(accounts).width));
+    final surface = find.byWidgetPredicate(
+      (w) => w is Scaffold && w.body is AccountsPage,
+    );
+    expect(tester.getRect(surface), tester.getRect(accounts));
+    final color =
+        tester.widget<Scaffold>(surface).backgroundColor ??
+        Theme.of(tester.element(surface)).scaffoldBackgroundColor;
+    expect(color.a, 1);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(accounts).dx, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+  testWidgets('Home expansion survives tab reversal and settings navigation', (
+    tester,
+  ) async {
+    await openApp(tester);
+    await tester.tap(find.text('Remaining Balance'));
+    await tester.pumpAndSettle();
+    expect(find.text('UPI').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Expenses').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    await tester.tap(find.text('Home').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Coffee'), findsOneWidget);
+    await tester.tap(find.byIcon(Iconsax.setting_24).last);
+    await tester.pumpAndSettle();
+    expect(find.text('Personal Information'), findsOneWidget);
+    await tester.ensureVisible(find.text('Customization'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Customization'));
+    await tester.pumpAndSettle();
+    expect(find.text('Font size'), findsOneWidget);
+    await tester.drag(find.text('Font size'), const Offset(0, -325));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Transaction tiles'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transaction tiles'));
+    await tester.pumpAndSettle();
+    expect(find.text('Live preview'), findsOneWidget);
+    for (int i = 0; i < 2; i++) {
+      await tester.tap(find.byKey(const ValueKey('back')));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Personal Information'), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('back')));
+    await tester.pumpAndSettle();
+    expect(find.text('UPI').hitTestable(), findsOneWidget);
+  });
   testWidgets(
     'Home background and transaction cards stay dark during accent changes',
     (tester) async {
@@ -211,7 +438,7 @@ void main() {
       expect(find.text('Coffee'), findsOneWidget);
       expect(find.byType(Card), findsWidgets);
       verifyDark();
-      // Sample an empty area between the last transaction and navigation.
+      // Sample the outer gutter, which remains bare even with daily groups.
       // A nested white Material can hide a correctly themed Scaffold.
       Future<void> verifyCanvas() async {
         final boundary =
@@ -225,7 +452,7 @@ void main() {
             final bytes = (await image.toByteData(
               format: ui.ImageByteFormat.rawRgba,
             ))!;
-            final offset = (image.width * 680 + 30) * 4;
+            final offset = (image.width * 680 + 4) * 4;
             return Color.fromARGB(
               255,
               bytes.getUint8(offset),

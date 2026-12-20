@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 
@@ -17,7 +17,7 @@ class GlassFloatingActionButton extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return LiquidGlass(
-      shape: LiquidRoundedSuperellipse(borderRadius: 20),
+      shape: LiquidRoundedSuperellipse(borderRadius: context.panelRadius),
 
       child: GestureDetector(
         onTap: onTap,

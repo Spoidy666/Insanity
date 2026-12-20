@@ -1,3 +1,5 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
 import '../../Theme/theme.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -41,7 +43,10 @@ class CustomDrawer extends StatelessWidget {
                     width: double.infinity,
                     height: 70,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      borderRadius: BorderRadius.circular(context.panelRadius),
                       color: Theme.of(
                         context,
                       ).colorScheme.drawerTitleBackground,
@@ -50,7 +55,7 @@ class CustomDrawer extends StatelessWidget {
                       child: Text(
                         "Insanity",
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: AppType.section,
                           fontWeight: FontWeight.w700,
                           color: Theme.of(context).colorScheme.tertiary,
                         ),
@@ -98,11 +103,19 @@ class CustomDrawer extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(
-                            name: "Plan",
+                            name: "Recurring",
                             onTap: () => onItemTap(4),
                             isActive:
                                 activeOverlay == null && currentIndex == 4,
                             i: Iconsax.graph,
+                          ),
+                          const SizedBox(height: 10),
+                          CustomDrawerButton(
+                            name: "Accounts",
+                            onTap: () => onItemTap(5),
+                            isActive:
+                                activeOverlay == null && currentIndex == 5,
+                            i: Icons.account_balance_outlined,
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(
@@ -196,7 +209,7 @@ class DrawerScaffoldState extends State<DrawerScaffold>
   bool _interrupted = false;
 
   static const double _travel = 180;
-  static const double _corner = 30;
+  double get _corner => context.panelRadius;
   static const double _frequency = 22;
   static const _spring = SpringDescription(
     mass: 1,

@@ -1,3 +1,4 @@
+import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sqflite/sqflite.dart' show Database;
@@ -5,6 +6,7 @@ import '../../Bloc/transactions/transaction__event.dart';
 import '../../Bloc/transactions/transaction_bloc.dart';
 import '../../Database/ledger_queries.dart';
 import 'dart:io';
+import '../../Database/savings_store.dart' show checkReserves;
 import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:file_selector/file_selector.dart';
@@ -18,7 +20,7 @@ import 'package:spring_autumn/Widgets/Custom/custom_snackbar.dart';
 import 'package:uuid/uuid.dart';
 
 Future<void> showImportCsvDialog(BuildContext context) async {
-  showDialog(
+  showMotionDialog(
     context: context,
     builder: (_) => AlertDialog(
       title: const Text('Import Transactions'),
@@ -31,6 +33,7 @@ Future<void> showImportCsvDialog(BuildContext context) async {
           children: [
             Expanded(
               child: CustomButtonOne(
+                type: ButtonType.secondary,
                 text: "Cancel",
                 onTap: () => Navigator.pop(context),
               ),
@@ -110,6 +113,11 @@ Future<ImportData> parseLedgerCsv(String path) async {
         'amount': amount,
         'type': type.name,
         'method': method.name,
+        if (row.length >= 9 &&
+            ['cash', 'bank', 'wallet'].contains(row[8].toString().trim())) ...{
+          'account': row[7].toString().trim(),
+          'account_kind': row[8].toString().trim(),
+        },
         'transaction_timestamp': stamp,
         'created_at': DateTime.now().millisecondsSinceEpoch,
       });
@@ -123,6 +131,10 @@ Future<ImportData> parseLedgerCsv(String path) async {
 Future<int> importRows(Database db, List<TxRow> rows) async {
   if (rows.isEmpty) return 0;
   return db.transaction((txn) async {
+    final accounts = {
+      for (final a in await txn.query('accounts'))
+        (a['name'] as String).toLowerCase(): a['id'] as String,
+    };
     final existing = await txn.query('categories', columns: ['id', 'name']);
     final ids = {
       for (final c in existing)
@@ -140,6 +152,19 @@ Future<int> importRows(Database db, List<TxRow> rows) async {
         batch.insert('categories', {'name': name, 'id': id});
         return id;
       });
+      final accountName = row['account'] as String? ?? '';
+      final accountId = accountName.isEmpty
+          ? defaultAccount(row['method'] as String)
+          : accounts.putIfAbsent(accountName.toLowerCase(), () {
+              final key = const Uuid().v4();
+              batch.insert('accounts', {
+                'id': key,
+                'name': accountName,
+                'kind': row['account_kind'],
+                'icon': row['account_kind'],
+              });
+              return key;
+            });
       final key = [
         row['title'],
         row['amount'],
@@ -147,11 +172,12 @@ Future<int> importRows(Database db, List<TxRow> rows) async {
         row['transaction_timestamp'],
         row['type'],
         row['method'],
+        accountId,
       ];
       batch.rawInsert(
-        """INSERT INTO transactions(id,notes,created_at,title,amount,category_id,transaction_timestamp,type,method)
- SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
- SELECT 1 FROM transactions INDEXED BY idx_ledger_type_order WHERE title=? AND amount=? AND category_id=? AND transaction_timestamp=? AND type=? AND method=?)""",
+        """INSERT INTO transactions(id,notes,created_at,title,amount,category_id,transaction_timestamp,type,method,account_id)
+ SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+ SELECT 1 FROM transactions INDEXED BY idx_ledger_type_order WHERE title=? AND amount=? AND category_id=? AND transaction_timestamp=? AND type=? AND method=? AND account_id=?)""",
         [row['id'], row['notes'], row['created_at'], ...key, ...key],
       );
       if (batch.length >= 400) {
@@ -160,6 +186,7 @@ Future<int> importRows(Database db, List<TxRow> rows) async {
       }
     }
     if (batch.length > 0) await batch.commit(noResult: true);
+    await checkReserves(txn);
     return await count() - before;
   });
 }
@@ -174,6 +201,7 @@ Future<void> importCsvTransactions(BuildContext context) async {
     if (result == null) return;
     final parsed = await compute(parseLedgerCsv, result.files.single.path!);
     final imported = await importRows(ledgerDatabase, parsed.records);
+    await refreshAccounts();
     invalidateCategories();
     if (imported > 0 && !bloc.isClosed) bloc.add(const LoadTransactions());
     final skipped = parsed.skipped + parsed.records.length - imported;
@@ -204,6 +232,8 @@ String encodeLedgerCsv(List<TxRow> rows) {
         r['type'],
         r['method'],
         r['transaction_timestamp'],
+        r['account'] ?? '',
+        r['account_kind'] ?? '',
       ],
   ]);
 }
@@ -230,7 +260,7 @@ Future<void> exportTransactionsToCsv(BuildContext context) async {
           if (rows.isEmpty) break;
           sink ??= file.openWrite()
             ..write(
-              'title,category,notes,amount,type,method,transaction_timestamp',
+              'title,category,notes,amount,type,method,transaction_timestamp,account,account_kind',
             );
           sink.write('\r\n');
           sink.write(await compute(encodeLedgerCsv, rows));

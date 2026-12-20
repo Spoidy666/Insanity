@@ -1,3 +1,5 @@
+import 'package:spring_autumn/Theme/app_type.dart';
+import 'package:spring_autumn/Theme/motion.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -26,11 +28,15 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     final profile = context.read<ProfileCubit>().state;
 
     final pName = profile.name.trim().toLowerCase();
-    nameController.text = (pName == "name" || pName == "your name") ? "" : profile.name;
-    
+    nameController.text = (pName == "name" || pName == "your name")
+        ? ""
+        : profile.name;
+
     final pEmail = profile.email.trim().toLowerCase();
-    emailController.text = (pEmail == "youremail@gmail.com") ? "" : profile.email;
-    
+    emailController.text = (pEmail == "youremail@gmail.com")
+        ? ""
+        : profile.email;
+
     final pPhone = profile.phone.trim().toLowerCase();
     phoneController.text = (pPhone == "xxxxxxxxxx") ? "" : profile.phone;
   }
@@ -47,12 +53,14 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Padding(
+      child: AnimatedPadding(
+        duration: Motion.time(context, 130),
+        curve: Motion.ease,
         padding: EdgeInsets.only(
           left: 16,
           right: 16,
           top: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+          bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -75,7 +83,10 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
 
               const Text(
                 'Edit Profile',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: AppType.section,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
 
               const SizedBox(height: 20),
@@ -175,15 +186,20 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               const SizedBox(height: 20),
 
               SizedBox(
-                height: 45,
                 width: double.infinity,
                 child: CustomButtonOne(
                   text: "Save Changes",
                   onTap: () {
                     final updated = context.read<ProfileCubit>().state.copyWith(
-                      name: nameController.text.trim().isEmpty ? "Name" : nameController.text.trim(),
-                      email: emailController.text.trim().isEmpty ? "youremail@gmail.com" : emailController.text.trim(),
-                      phone: phoneController.text.trim().isEmpty ? "XXXXXXXXXX" : phoneController.text.trim(),
+                      name: nameController.text.trim().isEmpty
+                          ? "Name"
+                          : nameController.text.trim(),
+                      email: emailController.text.trim().isEmpty
+                          ? "youremail@gmail.com"
+                          : emailController.text.trim(),
+                      phone: phoneController.text.trim().isEmpty
+                          ? "XXXXXXXXXX"
+                          : phoneController.text.trim(),
                     );
                     context.read<ProfileCubit>().updateProfile(updated);
                     Navigator.pop(context);

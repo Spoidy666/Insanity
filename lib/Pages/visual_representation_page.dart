@@ -1,8 +1,8 @@
+import 'package:spring_autumn/Widgets/Custom/custom_date_picker.dart';
+import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
-import 'package:spring_autumn/Widgets/Graphs/bar_graph.dart';
+import 'package:spring_autumn/Widgets/Graphs/chart_panel.dart';
 import 'package:spring_autumn/Widgets/modern_type_tab.dart';
-import 'package:spring_autumn/Widgets/Graphs/piechart.dart';
 import 'package:spring_autumn/Widgets/Graphs/line_chart.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_scroll_physics.dart';
@@ -43,9 +43,13 @@ class _VisualRepresentationPageState extends State<VisualRepresentationPage> {
             selected: selectedType,
             onChanged: (type) {
               setState(() => selectedType = type);
+              if (MediaQuery.disableAnimationsOf(context)) {
+                _pageController.jumpToPage(type.index);
+                return;
+              }
               _pageController.animateToPage(
                 type.index,
-                duration: const Duration(milliseconds: 300),
+                duration: Motion.page(context),
                 curve: Curves.easeInOutCubic,
               );
             },
@@ -53,97 +57,9 @@ class _VisualRepresentationPageState extends State<VisualRepresentationPage> {
 
           const SizedBox(height: 8),
 
-          TextButton.icon(
-            onLongPress: () {
-              setState(() => selectedFilter = null);
-            },
-            onPressed: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: selectedFilter?.date ?? DateTime.now(),
-                firstDate: DateTime(2000),
-                lastDate: DateTime.now(),
-                initialDatePickerMode: DatePickerMode.day,
-                builder: (context, child) {
-                  final theme = Theme.of(context);
-                  return Theme(
-                    data: theme.copyWith(
-                      colorScheme: theme.colorScheme,
-                      textButtonTheme: TextButtonThemeData(
-                        style: TextButton.styleFrom(
-                          foregroundColor: theme.colorScheme.tertiary,
-                        ),
-                      ),
-                    ),
-                    child: child!,
-                  );
-                },
-              );
-
-              if (picked != null && context.mounted) {
-                final mode = await showModalBottomSheet<DateFilterMode>(
-                  context: context,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(16),
-                    ),
-                  ),
-                  builder: (ctx) => SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            "Filter by",
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          ListTile(
-                            leading: const Icon(Iconsax.calendar_1),
-                            title: Text(
-                              "This day  (${picked.day}/${picked.month}/${picked.year})",
-                            ),
-                            onTap: () => Navigator.pop(ctx, DateFilterMode.day),
-                          ),
-                          ListTile(
-                            leading: const Icon(Iconsax.calendar),
-                            title: Text(
-                              "This month  (${picked.month}/${picked.year})",
-                            ),
-                            onTap: () =>
-                                Navigator.pop(ctx, DateFilterMode.month),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-
-                if (mode != null) {
-                  setState(() {
-                    selectedFilter = DateFilter(picked, mode);
-                  });
-                }
-              }
-            },
-            icon: Icon(
-              Iconsax.calendar_edit,
-              color: Theme.of(context).colorScheme.tertiary,
-            ),
-            label: Text(
-              selectedFilter == null
-                  ? "All time"
-                  : selectedFilter!.mode == DateFilterMode.day
-                  ? "${selectedFilter!.date.day}/${selectedFilter!.date.month}/${selectedFilter!.date.year}"
-                  : "${selectedFilter!.date.month}/${selectedFilter!.date.year}",
-              style: TextStyle(color: Theme.of(context).colorScheme.tertiary),
-            ),
+          DateFilterButton(
+            filter: selectedFilter,
+            onChanged: (filter) => setState(() => selectedFilter = filter),
           ),
 
           const SizedBox(height: 12),
@@ -177,36 +93,17 @@ class ChartsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 400),
-      switchInCurve: Curves.easeInOutCubic,
-      switchOutCurve: Curves.easeInOutCubic,
-      transitionBuilder: (child, animation) {
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0.05, 0),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
-        );
-      },
-      child: ListView.builder(
-        physics: const BouncingScrollPhysicsModified(),
-        key: ValueKey(
-          '${type.name}-${dateFilter?.mode.name ?? "all"}-${dateFilter?.date.day ?? ""}-${dateFilter?.date.month ?? ""}-${dateFilter?.date.year ?? ""}',
-        ),
-        itemCount: 3,
-        itemBuilder: (context, index) => Padding(
-          padding: const EdgeInsets.only(bottom: 40),
-          child: switch (index) {
-            0 => ExpensePieChartCard(type: type, dateFilter: dateFilter),
-            1 => ExpenseBarChartCard(type: type, dateFilter: dateFilter),
-            _ => ExpenseLineChartCard(type: type, month: dateFilter?.date),
-          },
-        ),
+    return ListView.builder(
+      physics: const BouncingScrollPhysicsModified(),
+      key: PageStorageKey(type),
+      itemCount: 3,
+      itemBuilder: (context, index) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: switch (index) {
+          0 => ChartPanel(type: type, filter: dateFilter, bars: false),
+          1 => ChartPanel(type: type, filter: dateFilter, bars: true),
+          _ => ExpenseLineChartCard(type: type, filter: dateFilter),
+        },
       ),
     );
   }

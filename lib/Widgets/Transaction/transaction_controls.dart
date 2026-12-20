@@ -1,3 +1,5 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import '../Custom/custom_date_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../Model/transaction_model.dart';
@@ -37,7 +39,7 @@ class TransactionTypeSelector extends StatelessWidget {
           backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
 
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(context.panelRadius),
             side: BorderSide(
               color: isSelected
                   ? Colors.transparent
@@ -68,27 +70,7 @@ class TransactionDateField extends StatelessWidget {
     ),
     trailing: const Icon(Iconsax.calendar_edit),
     onTap: () async {
-      final picked = await showDatePicker(
-        context: context,
-        initialDate: selectedDate,
-        firstDate: DateTime(2000),
-        lastDate: DateTime.now(),
-        builder: (context, child) {
-          final theme = Theme.of(context);
-
-          return Theme(
-            data: theme.copyWith(
-              colorScheme: theme.colorScheme,
-              textButtonTheme: TextButtonThemeData(
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.colorScheme.tertiary,
-                ),
-              ),
-            ),
-            child: child!,
-          );
-        },
-      );
+      final picked = await pickTransactionDate(context, selectedDate);
       if (picked != null && context.mounted) {
         onChanged(picked);
       }

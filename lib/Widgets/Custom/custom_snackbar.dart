@@ -1,3 +1,4 @@
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:spring_autumn/Theme/glass.dart';
@@ -66,14 +67,18 @@ class CustomSnackbar {
             : const EdgeInsets.only(bottom: 20),
 
         content: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(
+            context.settings.number(Option.corners),
+          ),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 color: bgColor.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(
+                  context.settings.number(Option.corners),
+                ),
                 border: Border.all(color: Colors.white.withOpacity(0.2)),
               ),
               child: Text(

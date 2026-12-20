@@ -1,7 +1,8 @@
+import 'Custom/settings_panel.dart';
+import 'package:spring_autumn/Widgets/Custom/choice_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
-import 'package:spring_autumn/Widgets/Custom/custom_primary_text.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_snackbar.dart';
 
 class CurrencySelectorTile extends StatelessWidget {
@@ -11,40 +12,30 @@ class CurrencySelectorTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<CurrencyCubit, AppCurrency>(
       builder: (context, selectedCurrency) {
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Row(
-            children: [
-              const SizedBox(width: 15),
-              Icon(selectedCurrency.icon),
-              const SizedBox(width: 10),
-              const CustomPrimaryText(text: "Currency", size: 15),
-            ],
-          ),
-          trailing: Padding(
-            padding: const EdgeInsets.only(right: 25),
-            child: DropdownButton<AppCurrency>(
-              borderRadius: BorderRadius.circular(10),
-              value: selectedCurrency,
-              underline: const SizedBox(),
-              items: AppCurrency.values.map((currency) {
-                return DropdownMenuItem(
-                  value: currency,
-                  child: Text("${currency.code} (${currency.symbol})"),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  context.read<CurrencyCubit>().changeCurrency(value);
-                  CustomSnackbar.show(
-                    context,
-                    message: "Currency changed to ${value.code}",
-                    type: SnackbarType.success,
-                  );
-                }
+        return SettingsRow(
+          icon: selectedCurrency.icon,
+          title: 'Currency',
+          value: selectedCurrency.code,
+          onTap: () async {
+            final next = await chooseOption<AppCurrency>(
+              context,
+              title: 'Currency',
+              selected: selectedCurrency,
+              choices: {
+                for (final v in AppCurrency.values)
+                  v: '${v.code} (${v.symbol})',
               },
-            ),
-          ),
+              icon: (v) => v.icon,
+            );
+            if (context.mounted && next != null && next != selectedCurrency) {
+              context.read<CurrencyCubit>().changeCurrency(next);
+              CustomSnackbar.show(
+                context,
+                message: 'Currency changed to ${next.code}',
+                type: SnackbarType.success,
+              );
+            }
+          },
         );
       },
     );

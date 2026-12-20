@@ -1,8 +1,14 @@
+import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:flutter/material.dart';
 
 final ThemeData lightmode = ThemeData(
+  highlightColor: Colors.transparent,
+  splashColor: Colors.transparent,
+  splashFactory: NoSplash.splashFactory,
   brightness: Brightness.light,
   fontFamily: 'Quicksand',
+  textTheme: AppType.textTheme,
+  listTileTheme: AppType.tiles(const ColorScheme.light()),
 
   colorScheme: ColorScheme.light(
     surface: const Color.fromRGBO(247, 247, 247, 1.0),
@@ -16,8 +22,13 @@ final ThemeData lightmode = ThemeData(
   ),
 );
 final ThemeData darkmode = ThemeData(
+  highlightColor: Colors.transparent,
+  splashColor: Colors.transparent,
+  splashFactory: NoSplash.splashFactory,
   brightness: Brightness.dark,
   fontFamily: 'Quicksand',
+  textTheme: AppType.textTheme,
+  listTileTheme: AppType.tiles(const ColorScheme.dark()),
   colorScheme: ColorScheme.dark(
     surface: Colors.black,
     primary: Colors.grey.shade900,
@@ -170,8 +181,13 @@ abstract final class InsanityTheme {
     if (_cache.length >= 8) _cache.remove(_cache.keys.first);
     final c = colors(dark, settings);
     return _cache[key] = ThemeData(
+      highlightColor: Colors.transparent,
+      splashColor: Colors.transparent,
+      splashFactory: NoSplash.splashFactory,
       brightness: c.brightness,
       fontFamily: 'Quicksand',
+      textTheme: AppType.textTheme,
+      listTileTheme: AppType.tiles(c),
       colorScheme: c,
       scaffoldBackgroundColor: c.surface,
       canvasColor: c.surface,

@@ -1,3 +1,10 @@
+import 'release_sheet.dart';
+import 'package:spring_autumn/Widgets/Transaction/category_icons.dart';
+import 'package:spring_autumn/Widgets/Custom/choice_sheet.dart';
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'transaction_controls.dart';
@@ -20,12 +27,14 @@ class AddTransactionSheet extends StatefulWidget {
 }
 
 class _AddTransactionSheetState extends State<AddTransactionSheet> {
+  bool _savingTransaction = false;
   final titleController = TextEditingController();
   final amountController = TextEditingController();
   final notesController = TextEditingController();
 
   late Type selectedType;
   late Method selectedMethod;
+  String? account;
 
   String? selectedCategory;
   DateTime selectedDate = DateTime.now();
@@ -58,9 +67,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Padding(
+      child: AnimatedPadding(
+        duration: Motion.time(context, 130),
+        curve: Motion.ease,
         padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
           left: 16,
           right: 16,
           top: 16,
@@ -86,7 +97,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
 
               const Text(
                 'Add Transaction',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: AppType.section,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
 
               const SizedBox(height: 16),
@@ -109,55 +123,47 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                 onChanged: (t) => setState(() => selectedType = t),
               ),
               const SizedBox(height: 15),
-              DropdownButtonFormField<Method>(
-                initialValue: selectedMethod,
-                borderRadius: BorderRadius.circular(12),
-                icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                decoration: formDecoration(
-                  context,
-                  'Payment Method',
-                  dropdown: true,
-                ),
-                items: Method.values.map((m) {
-                  return DropdownMenuItem<Method>(
-                    value: m,
-                    child: Text(
-                      m.name[0].toUpperCase() + m.name.substring(1),
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                  );
-                }).toList(),
-                onChanged: (v) => setState(() => selectedMethod = v!),
+              ChoiceField<String>(
+                title: 'Account',
+                value: account ?? defaultAccount(selectedMethod.name),
+                choices: activeAccounts,
+                onChanged: (v) => setState(() => account = v),
               ),
-
+              const SizedBox(height: 15),
+              ChoiceField<Method>(
+                title: 'Payment method',
+                value: selectedMethod,
+                choices: {
+                  for (final m in Method.values)
+                    m: m == Method.upi ? 'UPI' : m.displayName,
+                },
+                icon: (v) => choiceIcon(v.name),
+                onChanged: (v) => setState(() => selectedMethod = v),
+              ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: selectedCategory,
-                borderRadius: BorderRadius.circular(12),
-                icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                decoration: formDecoration(context, 'Category', dropdown: true),
-                items: categories.map((c) {
-                  return DropdownMenuItem<String>(
-                    value: c['id'] as String,
-                    child: Text(
-                      c['name'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                  );
-                }).toList(),
+              CategoryField(
+                rows: categories,
+                selected: selectedCategory,
                 onChanged: (v) => setState(() => selectedCategory = v),
+                reload: _loadCategories,
               ),
 
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () async {
+                child: CustomButtonOne(
+                  type: ButtonType.inline,
+                  icon: Icons.add,
+                  text: 'Add Category',
+                  onTap: () async {
                     final newCategoryId = await showModalBottomSheet<String>(
                       context: context,
+                      sheetAnimationStyle: Motion.sheet(context),
                       isScrollControlled: true,
-                      shape: const RoundedRectangleBorder(
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(16),
+                          top: Radius.circular(
+                            context.settings.number(Option.corners),
+                          ),
                         ),
                       ),
                       builder: (_) => const AddCategorySheet(),
@@ -165,20 +171,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
 
                     if (newCategoryId != null) {
                       await _loadCategories();
-                      setState(() => selectedCategory = newCategoryId);
+                      if (mounted)
+                        setState(() => selectedCategory = newCategoryId);
                     }
                   },
-
-                  icon: Icon(
-                    Icons.add,
-                    color: Theme.of(context).colorScheme.tertiary,
-                  ),
-                  label: Text(
-                    'Add Category',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.tertiary,
-                    ),
-                  ),
                 ),
               ),
 
@@ -197,7 +193,6 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
               const SizedBox(height: 20),
 
               SizedBox(
-                height: 45,
                 width: double.infinity,
                 child: CustomButtonOne(
                   text: "Save Transaction",
@@ -252,6 +247,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       amount: amount,
                       type: selectedType,
                       method: selectedMethod,
+                      accountId: account ?? defaultAccount(selectedMethod.name),
                       transactionTimestamp: DateTime(
                         selectedDate.year,
                         selectedDate.month,
@@ -261,11 +257,41 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                     );
 
                     final bloc = context.read<TransactionBloc>();
-                    await insertATransaction(transaction);
+                    if (_savingTransaction) return;
+                    _savingTransaction = true;
+                    try {
+                      if (!await saveWithSavings(
+                        context,
+                        (release) =>
+                            insertATransaction(transaction, release: release),
+                      ))
+                        return;
+                    } on MoneyError catch (e) {
+                      if (context.mounted)
+                        CustomSnackbar.show(context, message: e.message);
+                      return;
+                    } catch (_) {
+                      if (context.mounted)
+                        CustomSnackbar.show(
+                          context,
+                          message: 'Could not save transaction.',
+                        );
+                      return;
+                    } finally {
+                      _savingTransaction = false;
+                    }
                     if (!bloc.isClosed)
                       bloc.add(TransactionAdded(transactionRow(transaction)));
                     if (!context.mounted) return;
+                    if (context.settings.enabled(Option.haptics))
+                      HapticFeedback.lightImpact();
                     Navigator.pop(context);
+                    CustomSnackbar.show(
+                      context,
+                      message: 'Transaction saved',
+                      duration: const Duration(milliseconds: 1400),
+                      type: SnackbarType.success,
+                    );
                   },
                 ),
               ),
@@ -288,6 +314,8 @@ class AddCategorySheet extends StatefulWidget {
 
 class _AddCategorySheetState extends State<AddCategorySheet> {
   final controller = TextEditingController();
+  String? iconKey;
+  bool saving = false;
 
   @override
   void dispose() {
@@ -297,62 +325,91 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return AnimatedPadding(
+      duration: Motion.time(context, 130),
+      curve: Motion.ease,
       padding: EdgeInsets.only(
         left: 16,
         right: 16,
         top: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Add Category',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          CustomTextField(
-            controller: controller,
-            label: 'Category Name',
-            keyType: TextInputType.text,
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 42,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.secondary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              onPressed: () async {
-                final name = controller.text.trim();
-
-                if (name.isEmpty) {
-                  CustomSnackbar.show(context, message: 'Enter category name');
-                  return;
-                }
-
-                await insertCategory(name);
-
-                final category = await getCategoryByName(name);
-                if (context.mounted) Navigator.pop(context, category?['id']);
-              },
-              child: const Text(
-                'Save',
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Add Category',
                 style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontSize: AppType.section,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-            ),
+              const SizedBox(height: 12),
+              CustomTextField(
+                controller: controller,
+                label: 'Category Name',
+                keyType: TextInputType.text,
+              ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (_, text, _) => CategoryIconGrid(
+                  name: text.text,
+                  selected: iconKey,
+                  onChanged: (key) => setState(() => iconKey = key),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: CustomButtonOne(
+                  text: 'Save',
+                  onTap: saving
+                      ? null
+                      : () async {
+                          final name = controller.text.trim();
+
+                          if (name.isEmpty) {
+                            CustomSnackbar.show(
+                              context,
+                              message: 'Enter category name',
+                            );
+                            return;
+                          }
+
+                          setState(() => saving = true);
+                          try {
+                            final existing = await getCategoryByName(name);
+                            if (existing == null)
+                              await insertCategory(name, iconKey: iconKey);
+                            final category =
+                                existing ?? await getCategoryByName(name);
+                            if (!context.mounted) return;
+                            if (existing != null)
+                              CustomSnackbar.show(
+                                context,
+                                message:
+                                    'Using the existing category and its icon',
+                              );
+                            Navigator.pop(context, category?['id']);
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            setState(() => saving = false);
+                            CustomSnackbar.show(
+                              context,
+                              message: 'Could not save the category',
+                              type: SnackbarType.error,
+                            );
+                          }
+                        },
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

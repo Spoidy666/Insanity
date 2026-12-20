@@ -22,6 +22,7 @@ class TransactionModel {
   double amount;
   Type type;
   Method method;
+  String? accountId;
 
   int transactionTimestamp; // user-selected date/time
   int createdAt; // system time
@@ -34,6 +35,7 @@ class TransactionModel {
     required this.amount,
     required this.type,
     required this.method,
+    this.accountId,
     required this.transactionTimestamp,
     required this.createdAt,
   });
@@ -46,6 +48,7 @@ class TransactionModel {
     String? notes,
     Type? type,
     Method? method,
+    String? accountId,
     String? categoryId,
     int? transactionTimestamp,
   }) {
@@ -56,6 +59,7 @@ class TransactionModel {
       notes: notes ?? this.notes,
       type: type ?? this.type,
       method: method ?? this.method,
+      accountId: accountId ?? this.accountId,
       categoryId: categoryId ?? this.categoryId,
       transactionTimestamp: transactionTimestamp ?? this.transactionTimestamp,
       createdAt: createdAt,

@@ -1,5 +1,7 @@
+import '../Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
+import 'package:spring_autumn/Widgets/Custom/custom_date_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_bold_text.dart';
 import 'package:spring_autumn/Widgets/Cards/home_balance_container.dart';
@@ -10,7 +12,8 @@ final ValueNotifier<DateFilter?> selectedFilterNotifier =
     ValueNotifier<DateFilter?>(null);
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.query});
+  final String? query;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -18,150 +21,107 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage>
     with AutomaticKeepAliveClientMixin {
+  TransactionFilter filter = TransactionFilter.all;
   @override
   bool get wantKeepAlive => true;
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final prefs = context.watchSection(Section.home);
+    final active = prefs.enabled(Option.filters)
+        ? filter
+        : TransactionFilter.all;
+    final hasSearch = prefs.enabled(Option.search) && widget.query != null;
+    final term = hasSearch ? widget.query! : '';
+    final c = Theme.of(context).colorScheme;
     return Scaffold(
       body: ValueListenableBuilder<DateFilter?>(
         valueListenable: selectedFilterNotifier,
         builder: (context, dateFilter, _) {
           return CustomScrollView(
-            key: PageStorageKey(('home', dateFilter?.mode, dateFilter?.date)),
+            key: PageStorageKey((
+              'home',
+              hasSearch,
+              dateFilter?.mode,
+              dateFilter?.date,
+            )),
             physics: const BouncingScrollPhysicsModified(),
             slivers: [
               SliverToBoxAdapter(
                 child: Column(
                   children: [
-                    HomeBalanceContainer(),
+                    if (!hasSearch) const HomeBalanceContainer(),
 
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const CustomBoldText(
-                            text: "Recent Transactions",
-                            size: 20,
+                          const Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: CustomBoldText(
+                                text: "Transactions",
+                                size: AppType.title,
+                              ),
+                            ),
                           ),
 
-                          TextButton.icon(
-                            onLongPress: () {
-                              selectedFilterNotifier.value = null;
-                            },
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: dateFilter?.date ?? DateTime.now(),
-                                firstDate: DateTime(2000),
-                                lastDate: DateTime.now(),
-                                initialDatePickerMode: DatePickerMode.day,
-                                builder: (context, child) {
-                                  final theme = Theme.of(context);
-                                  return Theme(
-                                    data: theme.copyWith(
-                                      colorScheme: theme.colorScheme,
-                                      textButtonTheme: TextButtonThemeData(
-                                        style: TextButton.styleFrom(
-                                          foregroundColor:
-                                              theme.colorScheme.tertiary,
-                                        ),
-                                      ),
-                                    ),
-                                    child: child!,
-                                  );
-                                },
-                              );
-
-                              if (picked != null && context.mounted) {
-                                final mode = await showModalBottomSheet<DateFilterMode>(
-                                  context: context,
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.vertical(
-                                      top: Radius.circular(16),
-                                    ),
-                                  ),
-                                  builder: (ctx) => SafeArea(
-                                    top: false,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(20),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            "Filter by",
-                                            style: TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 16),
-                                          ListTile(
-                                            leading: const Icon(
-                                              Iconsax.calendar_1,
-                                            ),
-                                            title: Text(
-                                              "This day  (${picked.day}/${picked.month}/${picked.year})",
-                                            ),
-                                            onTap: () => Navigator.pop(
-                                              ctx,
-                                              DateFilterMode.day,
-                                            ),
-                                          ),
-                                          ListTile(
-                                            leading: const Icon(
-                                              Iconsax.calendar,
-                                            ),
-                                            title: Text(
-                                              "This month  (${picked.month}/${picked.year})",
-                                            ),
-                                            onTap: () => Navigator.pop(
-                                              ctx,
-                                              DateFilterMode.month,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-
-                                if (mode != null) {
-                                  selectedFilterNotifier.value = DateFilter(
-                                    picked,
-                                    mode,
-                                  );
-                                }
-                              }
-                            },
-                            icon: Icon(
-                              Iconsax.calendar_edit,
-                              color: Theme.of(context).colorScheme.tertiary,
-                            ),
-                            label: Text(
-                              dateFilter == null
-                                  ? "All time"
-                                  : dateFilter.mode == DateFilterMode.day
-                                  ? "${dateFilter.date.day}/${dateFilter.date.month}/${dateFilter.date.year}"
-                                  : "${dateFilter.date.month}/${dateFilter.date.year}",
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.tertiary,
-                              ),
+                          Flexible(
+                            flex: 2,
+                            child: DateFilterButton(
+                              filter: dateFilter,
+                              onChanged: (filter) =>
+                                  selectedFilterNotifier.value = filter,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (prefs.enabled(Option.filters))
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Row(
+                            children: [
+                              for (final type in TransactionFilter.values)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: Text(
+                                      type == TransactionFilter.expense
+                                          ? 'Expenses'
+                                          : type.displayName,
+                                    ),
+                                    selected: type == active,
+                                    showCheckmark: false,
+                                    selectedColor: c.tertiary,
+                                    backgroundColor: c.surfaceContainer,
+                                    labelStyle: AppType.tileSubtitle.copyWith(
+                                      color: type == active
+                                          ? c.onTertiary
+                                          : c.onSurface,
+                                    ),
+                                    side: BorderSide.none,
+                                    onSelected: (_) =>
+                                        setState(() => filter = type),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
 
               RecentTransactions(
-                filter: TransactionFilter.all,
+                key: ValueKey((active, term, dateFilter)),
+                search: term,
+                filter: active,
                 dateFilter: dateFilter,
               ),
             ],

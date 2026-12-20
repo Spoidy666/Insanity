@@ -1,3 +1,6 @@
+import 'package:spring_autumn/Theme/theme.dart';
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:flutter/material.dart';
 import 'package:spring_autumn/Model/goal_modal.dart';
 
@@ -7,10 +10,11 @@ class GoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = monochromeOn(_priorityColor(goal.priority));
     return Container(
       decoration: BoxDecoration(
         color: _priorityColor(goal.priority),
-        borderRadius: BorderRadius.circular(40),
+        borderRadius: BorderRadius.circular(context.panelRadius),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.1),
@@ -24,9 +28,9 @@ class GoalCard extends StatelessWidget {
         children: [
           // Icon Background
           CircleAvatar(
-            backgroundColor: Colors.white.withOpacity(0.2),
+            backgroundColor: ink.withOpacity(0.2),
             radius: 25,
-            child: Icon(_getIcon(goal.title), color: Colors.white),
+            child: Icon(_getIcon(goal.title), color: ink),
           ),
           const SizedBox(width: 20),
           // Text Content
@@ -37,17 +41,17 @@ class GoalCard extends StatelessWidget {
               children: [
                 Text(
                   goal.title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: AppType.title,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
                   _getDeadline(goal),
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.8),
-                    fontSize: 16,
+                    color: ink.withOpacity(0.8),
+                    fontSize: AppType.section,
                   ),
                 ),
               ],
@@ -63,16 +67,13 @@ class GoalCard extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: goal.progress,
                   strokeWidth: 8,
-                  backgroundColor: Colors.white.withOpacity(0.3),
-                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                  backgroundColor: ink.withOpacity(0.3),
+                  valueColor: AlwaysStoppedAnimation<Color>(ink),
                 ),
               ),
               Text(
-                "${(goal.progress * 100).toInt()}°", 
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
+                "${(goal.progress * 100).toInt()}°",
+                style: TextStyle(color: ink, fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -120,7 +121,7 @@ class _GoalInfo extends StatelessWidget {
         Text(
           goal.title,
           style: const TextStyle(
-            fontSize: 18,
+            fontSize: AppType.section,
             fontWeight: FontWeight.bold,
             color: Colors.white,
           ),
@@ -128,12 +129,15 @@ class _GoalInfo extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           subtitle,
-          style: const TextStyle(fontSize: 14, color: Colors.white70),
+          style: const TextStyle(fontSize: AppType.body, color: Colors.white70),
         ),
         const SizedBox(height: 10),
         Text(
           "\$${goal.currentAmount.toStringAsFixed(0)} / \$${goal.targetAmount.toStringAsFixed(0)}",
-          style: const TextStyle(fontSize: 13, color: Colors.white70),
+          style: const TextStyle(
+            fontSize: AppType.caption,
+            color: Colors.white70,
+          ),
         ),
       ],
     );

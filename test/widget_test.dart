@@ -1,3 +1,11 @@
+import 'dart:async';
+import 'package:spring_autumn/Pages/ledger_page.dart';
+import 'package:spring_autumn/Widgets/Graphs/chart_panel.dart';
+import 'package:spring_autumn/Widgets/Graphs/piechart.dart';
+import 'package:spring_autumn/Widgets/Graphs/chart_model.dart';
+import 'package:spring_autumn/Widgets/Graphs/line_chart.dart';
+import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,6 +26,13 @@ import 'package:spring_autumn/Widgets/importAndExport/import_export.dart';
 final all = scopeFor(null, null);
 
 class _History implements LedgerQueries {
+  @override
+  Future<MonthSummary> summary(Scope scope) async => (
+    income: 0.0,
+    expense: 430.0,
+    largest: 1.0,
+    days: {12: -80.0, 11: -350.0},
+  );
   final data = List<TxRow>.generate(
     430,
     (i) => {
@@ -68,6 +83,16 @@ class _History implements LedgerQueries {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _SlowCharts extends _History {
+  final requests = <Completer<Map<String, double>>>[];
+  @override
+  Future<Map<String, double>> categories(Scope scope) {
+    final request = Completer<Map<String, double>>();
+    requests.add(request);
+    return request.future;
+  }
+}
+
 class _Bloc extends TransactionBloc {
   _Bloc(_History history) : super(queries: history) {
     emit(
@@ -80,6 +105,359 @@ class _Bloc extends TransactionBloc {
 }
 
 void main() {
+  testWidgets('Twelve collapsed months stay stable beyond the six-page cache', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final q = _History(), bloc = _Bloc(q);
+    final options = CustomizationCubit(null)..update(Option.collapse, true);
+    addTearDown(bloc.close);
+    addTearDown(options.close);
+    q.data.length = 300;
+    for (final (i, row) in q.data.indexed) {
+      row['transaction_timestamp'] = DateTime(
+        2026,
+        12 - i ~/ 25,
+        10,
+      ).millisecondsSinceEpoch;
+    }
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<TransactionBloc>.value(value: bloc),
+          BlocProvider.value(value: options),
+          BlocProvider(create: (_) => CurrencyCubit()),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                RecentTransactions(
+                  filter: TransactionFilter.all,
+                  dateFilter: null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 40),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 3),
+      );
+    }
+
+    await settle();
+    for (final name in [
+      'December',
+      'November',
+      'October',
+      'September',
+      'August',
+      'July',
+      'June',
+      'May',
+      'April',
+      'March',
+      'February',
+      'January',
+    ]) {
+      if (find.text('Show more').evaluate().isNotEmpty) {
+        await tester.ensureVisible(find.text('Show more'));
+        await tester.tap(find.text('Show more'));
+        await settle();
+      }
+      final header = find.text('$name 2026');
+      await tester.ensureVisible(header);
+      await tester.tap(header);
+      await settle();
+    }
+    expect(q.calls, 12);
+    expect(bloc.feed(all).residentPages, lessThanOrEqualTo(6));
+    await tester.tap(find.text('December 2026'));
+    await settle();
+    expect(find.text('Row 0'), findsOneWidget);
+    expect(q.calls, 13);
+  });
+
+  testWidgets(
+    'Ledger reserves chart space and keeps the last plot through rapid date changes',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final queries = _SlowCharts();
+      final bloc = _Bloc(queries);
+      final period = ValueNotifier<DateFilter?>(null);
+      addTearDown(bloc.close);
+      addTearDown(period.dispose);
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<TransactionBloc>.value(value: bloc),
+            BlocProvider(create: (_) => CurrencyCubit()),
+          ],
+          child: MaterialApp(
+            home: LedgerPage(
+              type: model.Type.expense,
+              period: period,
+              query: null,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panel = find.byType(ChartPanel);
+      final plot = find.byType(CategoryDonut);
+      final height = tester.getSize(panel).height;
+      expect(height, greaterThan(200));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      queries.requests.single.complete({'food': 430});
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel).height, height);
+      double total() => tester.widget<CategoryDonut>(plot).data.total;
+      expect(total(), 430);
+      period.value = DateFilter(DateTime(2026, 3), DateFilterMode.month);
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(total(), 430);
+      expect(find.text('View breakdown').hitTestable(), findsNothing);
+      period.value = DateFilter(DateTime(2026, 3, 12), DateFilterMode.day);
+      await tester.pump();
+      expect(total(), 430);
+      queries.requests[2].complete({'food': 80});
+      await tester.pumpAndSettle();
+      expect(total(), 80);
+      queries.requests[1].complete({'food': 250});
+      await tester.pumpAndSettle();
+      expect(total(), 80);
+      period.value = null;
+      await tester.pump();
+      expect(total(), 430);
+      expect(queries.requests.length, 3);
+    },
+  );
+  testWidgets(
+    'Group controls, gesture selection and cancellation preserve the cached feed',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final q = _History(), bloc = _Bloc(q);
+      final options = CustomizationCubit(null);
+      addTearDown(options.close);
+      addTearDown(bloc.close);
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<TransactionBloc>.value(value: bloc),
+            BlocProvider.value(value: options),
+            BlocProvider(create: (_) => CurrencyCubit()),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  RecentTransactions(
+                    filter: TransactionFilter.all,
+                    dateFilter: null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Row 0'), findsOneWidget);
+      bloc.add(const CategoryIconChanged('food', 'gift'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.card_giftcard_rounded), findsWidgets);
+      bloc.add(const CategoryIconChanged('food', null));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.card_giftcard_rounded), findsNothing);
+      expect(find.text('F'), findsWidgets);
+      expect(q.calls, 1);
+      options.update(Option.grouping, 'Day');
+      options.update(Option.collapse, true);
+      options.update(Option.relative, false);
+      await tester.pumpAndSettle();
+      final day = find.textContaining('12 Mar 2026');
+      final month = find.text('March 2026');
+      final gap =
+          tester.getTopLeft(find.text('Row 1')).dy -
+          tester.getTopLeft(find.text('Row 0')).dy;
+      await tester.tap(day);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final partial =
+          tester.getTopLeft(find.text('Row 1')).dy -
+          tester.getTopLeft(find.text('Row 0')).dy;
+      expect(partial, inExclusiveRange(0, gap));
+      await tester.tap(day);
+      await tester.pumpAndSettle();
+      expect(find.text('Row 0'), findsOneWidget);
+      await tester.tap(day);
+      await tester.pumpAndSettle();
+      expect(find.text('Row 0'), findsNothing);
+      await tester.tap(month);
+      await tester.pumpAndSettle();
+      expect(day, findsNothing);
+      await tester.tap(month);
+      await tester.pumpAndSettle();
+      expect(day, findsOneWidget);
+      expect(find.text('Row 0'), findsNothing);
+      await tester.tap(find.textContaining('12 Mar 2026'));
+      await tester.pumpAndSettle();
+      options.update(Option.style, 'Minimal');
+      options.update(Option.grouping, 'None');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('12 Mar 2026'), findsNothing);
+      await tester.longPress(find.text('Row 0'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Row 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      await tester.tap(find.byTooltip('Delete selected'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Cancel selection'));
+      await tester.pumpAndSettle();
+      expect(find.text('Row 0'), findsOneWidget);
+      expect(q.calls, 1);
+      expect(bloc.feed(all).length, 25);
+      await tester.drag(find.text('Row 0'), const Offset(-395, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete Transaction?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      options.update(Option.right, 'Select');
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('Row 0'), const Offset(395, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(q.calls, 1);
+    },
+  );
+  test('Search includes older titles and notes and respects filters', () async {
+    final q = _History();
+    q.data.last['notes'] = 'Payment #43%';
+    final filtered = scopeFor('expense', null, search: '#43%');
+    final feed = TransactionFeed(filtered, q);
+    await feed.load();
+    expect(feed.length, 1);
+    expect(feed.at(0).row?['title'], 'Row 429');
+    expect(
+      scopeFor('income', null, search: 'payment').includes(q.data.last),
+      isFalse,
+    );
+    expect(
+      scopeFor(null, null, search: 'ROW 429').includes(q.data.last),
+      isTrue,
+    );
+    feed.dispose();
+  });
+
+  test('Category IDs keep colors and distinct totals across filters', () {
+    const settings = Customization();
+    const labels = {'a': 'Food', 'b': 'Food'};
+    final both = ChartModel(
+      {'b': 10, 'a': 30},
+      labels,
+      settings,
+      Brightness.dark,
+    );
+    final filtered = ChartModel({'a': 25}, labels, settings, Brightness.dark);
+    expect(both.slices.length, 2);
+    expect(both.slices.first.id, 'a');
+    expect(both.share(both.slices.first), '75.0%');
+    expect(both.slices.first.color, filtered.slices.single.color);
+    expect(both.total, 40);
+  });
+  test('A category or title match still respects the type, day and hour', () {
+    final day = DateFilter(DateTime(2026, 3, 12), DateFilterMode.day);
+    final match = CategoryMatch(['food']);
+    final scope = scopeFor(
+      'expense',
+      day,
+      search: 'food',
+      categories: match,
+      hour: 5,
+    );
+    final row = {
+      'title': 'coffee',
+      'category_id': 'food',
+      'type': 'expense',
+      'transaction_timestamp': DateTime(
+        2026,
+        3,
+        12,
+        5,
+        59,
+      ).millisecondsSinceEpoch,
+    };
+    expect(scope.includes(row), true);
+    expect(scope.includes({...row, 'type': 'income'}), false);
+    expect(
+      scope.includes({...row, 'category_id': 'other', 'title': 'Food order'}),
+      true,
+    );
+    expect(
+      scope.includes({
+        ...row,
+        'transaction_timestamp': DateTime(
+          2026,
+          3,
+          12,
+          6,
+        ).millisecondsSinceEpoch,
+      }),
+      false,
+    );
+    expect(
+      scopeFor(
+        'expense',
+        day,
+        categories: match,
+      ).includes({...row, 'category_id': 'other', 'title': 'Food'}),
+      false,
+    );
+  });
+  testWidgets('A day trend drills down to the selected hour only', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final q = _History();
+    final bloc = _Bloc(q);
+    addTearDown(bloc.close);
+    final day = DateFilter(DateTime(2026, 3, 12), DateFilterMode.day);
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<TransactionBloc>.value(value: bloc),
+          BlocProvider(create: (_) => CurrencyCubit()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ExpenseLineChartCard(type: model.Type.expense, filter: day),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hourly trend'), findsOneWidget);
+    await tester.tap(find.text('View breakdown'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('03:00').last);
+    await tester.pumpAndSettle();
+    final feed = tester.widget<RecentTransactions>(
+      find.byType(RecentTransactions),
+    );
+    expect(feed.hour, 3);
+    expect(feed.dateFilter, day);
+    expect(feed.filter, TransactionFilter.expense);
+    expect(find.text('No matching transactions'), findsOneWidget);
+  });
   testWidgets(
     'Charts share a category query and never request the transaction list',
     (tester) async {
@@ -103,7 +481,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView), const Offset(0, -430));
       await tester.pumpAndSettle();
-      expect(find.text('Monthly Expenses'), findsOneWidget);
+      expect(find.text('Monthly trend'), findsOneWidget);
+      await tester.tap(find.byTooltip('Expand trend'));
+      await tester.pumpAndSettle();
+      expect(find.text('Monthly trend'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(q.calls, 0);
       expect(q.groupCalls, 1);
       expect(q.seriesCalls, 1);
@@ -155,8 +538,8 @@ void main() {
         f.apply(row, null);
         await Future<void>.delayed(Duration.zero);
         expect(f.pageCount, 1);
-        expect(f.length, 50);
-        expect(f.at(49).row, q.data[49]);
+        expect(f.length, 25);
+        expect(f.at(24).row, q.data[24]);
       }
     },
   );
@@ -167,7 +550,7 @@ void main() {
       final f = TransactionFeed(all, q);
       await Future.wait([f.load(), f.load()]);
       expect(q.calls, 1);
-      expect(f.length, 50);
+      expect(f.length, 25);
       while (f.more) {
         await f.load();
       }
@@ -196,10 +579,10 @@ void main() {
       q.fail = true;
       await f.load();
       expect(f.failed, true);
-      expect(f.length, 50);
+      expect(f.length, 25);
       q.fail = false;
       await f.load(retry: true);
-      expect(f.length, 100);
+      expect(f.length, 50);
     },
   );
   test('Edits move across pages and types without reloading history', () async {
@@ -211,7 +594,7 @@ void main() {
       await feed.load();
       await feed.load();
     }
-    final old = q.data[73];
+    final old = q.data[37];
     final updated = {
       ...old,
       'type': 'income',
@@ -221,8 +604,8 @@ void main() {
       feed.apply(old, updated);
     }
     expect(f.at(0).row, updated);
-    expect(f.length, 100);
-    expect(expense.length, 99);
+    expect(f.length, 50);
+    expect(expense.length, 49);
     expect(income.at(0).row, updated);
     f.apply(updated, null);
     expect(f.at(0).row, q.data.first);
@@ -242,6 +625,10 @@ void main() {
         providers: [
           BlocProvider<TransactionBloc>.value(value: bloc),
           BlocProvider(create: (_) => CurrencyCubit()),
+          BlocProvider(
+            create: (_) =>
+                CustomizationCubit(null)..update(Option.grouping, 'Day'),
+          ),
         ],
         child: MaterialApp(
           home: Scaffold(
@@ -261,6 +648,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(q.calls, 1);
     expect(find.textContaining('430.00'), findsOneWidget);
+    final edge = tester.getSize(find.byType(CustomScrollView)).width - 16;
+    expect(
+      tester.getTopRight(find.textContaining('430.00')).dx,
+      closeTo(edge, 1),
+    );
+    expect(
+      tester.getTopRight(find.textContaining('80.00').first).dx,
+      closeTo(edge, 1),
+    );
     for (var i = 0; i < 10 && q.calls == 1; i++) {
       controller.jumpTo(controller.offset + 400);
       await tester.pumpAndSettle();
@@ -270,6 +666,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Row 0'), findsOneWidget);
     expect(q.netCalls, 1);
+    final feed = bloc.feed(all);
+    final added = {
+      ...q.data.first,
+      'id': 'new',
+      'title': 'New row',
+      'transaction_timestamp': DateTime(2026, 3, 13).millisecondsSinceEpoch,
+    };
+    feed.apply(null, added);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('New row'), findsOneWidget);
+    await tester.pumpAndSettle();
+    final edited = {...added, 'title': 'Updated row'};
+    feed.apply(added, edited);
+    await tester.pumpAndSettle();
+    expect(find.text('Updated row'), findsOneWidget);
+    feed.apply(edited, null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('Updated row'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Updated row'), findsNothing);
+    expect(find.text('Row 0'), findsOneWidget);
+    expect(q.calls, 2);
   });
   test(
     'CSV round trip preserves quoted text and skips invalid amounts',
@@ -280,6 +700,8 @@ void main() {
       final row = {
         ..._History().data.first,
         'title': '001',
+        'account': 'My Bank',
+        'account_kind': 'bank',
         'notes': 'a,b\n"quoted"',
         'category': 'Food',
       };
@@ -289,6 +711,8 @@ void main() {
       final parsed = await parseLedgerCsv(file.path);
       expect(parsed.skipped, 1);
       expect(parsed.records.single['title'], '001');
+      expect(parsed.records.single['account'], 'My Bank');
+      expect(parsed.records.single['account_kind'], 'bank');
       expect(parsed.records.single['notes'], row['notes']);
     },
   );

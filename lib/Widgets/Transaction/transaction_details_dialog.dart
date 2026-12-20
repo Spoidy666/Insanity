@@ -1,3 +1,7 @@
+import '../../Database/database_helper.dart' show accountNames, defaultAccount;
+import 'package:spring_autumn/Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/app_type.dart';
+import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
@@ -11,13 +15,15 @@ void showTransactionDetailsDialog(
   required TransactionModel transaction,
   required String categoryName,
 }) {
-  showDialog(
+  showMotionDialog(
     context: context,
     barrierDismissible: true,
-    builder: (_) {
+    builder: (dialogContext) {
       return Dialog(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(dialogContext.panelRadius),
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(context).size.height * 0.7,
@@ -35,7 +41,7 @@ void showTransactionDetailsDialog(
                         const Text(
                           "Transaction Details",
                           style: TextStyle(
-                            fontSize: 18,
+                            fontSize: AppType.section,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -66,6 +72,14 @@ void showTransactionDetailsDialog(
                         ),
                         const Divider(thickness: 0.3),
 
+                        _detailRow(
+                          'Account',
+                          accountNames[transaction.accountId ??
+                                  defaultAccount(transaction.method.name)] ??
+                              'Unknown',
+                          context,
+                        ),
+                        const Divider(thickness: .3),
                         _detailRow(
                           "Method",
                           _capitalize(transaction.method.name),
@@ -117,13 +131,16 @@ void showTransactionDetailsDialog(
 
                           showModalBottomSheet(
                             context: context,
+                            sheetAnimationStyle: Motion.sheet(context),
                             isScrollControlled: true,
                             backgroundColor: Theme.of(
                               context,
                             ).colorScheme.surface,
-                            shape: const RoundedRectangleBorder(
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(16),
+                                top: Radius.circular(
+                                  context.settings.number(Option.corners),
+                                ),
                               ),
                             ),
                             builder: (_) =>
@@ -136,6 +153,7 @@ void showTransactionDetailsDialog(
                     SizedBox(
                       width: double.infinity,
                       child: CustomButtonOne(
+                        type: ButtonType.secondary,
                         text: "Close",
                         onTap: () => Navigator.pop(context),
                       ),

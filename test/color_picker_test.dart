@@ -1,3 +1,4 @@
+import 'package:spring_autumn/Widgets/Custom/custom_button_one.dart';
 import 'dart:io';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter/material.dart';
@@ -135,7 +136,18 @@ void main() {
   testWidgets(
     'Applying the default when already disabled leaves the accent off',
     (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await mount(tester);
+      expect(
+        tester.getSize(find.widgetWithText(CustomButtonOne, 'Apply')).height,
+        greaterThanOrEqualTo(48),
+      );
+      final reset = tester.widget<CustomButtonOne>(
+        find.widgetWithText(CustomButtonOne, 'Use default'),
+      );
+      expect(reset.onTap, isNull);
+      expect(find.widgetWithText(CustomButtonOne, 'Apply'), findsOneWidget);
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
       expect(bloc.state.useAccent, false);

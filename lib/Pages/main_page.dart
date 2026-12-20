@@ -1,10 +1,13 @@
+import '../Settings/customization_page.dart';
+import '../Bloc/Settings/customization.dart';
+import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:spring_autumn/Pages/about_page.dart';
 import 'package:spring_autumn/Pages/home_page.dart';
 import 'package:spring_autumn/Pages/payments_page.dart';
-import 'package:spring_autumn/Pages/plan_page.dart';
+import 'package:spring_autumn/Pages/recurring_page.dart';
 import 'package:spring_autumn/Pages/savings_page.dart';
 import 'package:spring_autumn/Pages/visual_representation_page.dart';
 import 'package:spring_autumn/Pages/wallet_page.dart';
@@ -21,7 +24,22 @@ import 'package:spring_autumn/Widgets/Transaction/add_transaction_sheet.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'dart:math';
 
-enum OverlayPage { settings, graphs, glass, about }
+enum OverlayPage {
+  goal,
+  account,
+  archived,
+  notifications,
+  settings,
+  graphs,
+  glass,
+  about,
+  customization,
+  tiles,
+  dashboard,
+  grouping,
+  gestures,
+  charts,
+}
 
 class MainPage extends StatefulWidget {
   const MainPage({super.key});
@@ -36,17 +54,33 @@ class _MainPageState extends State<MainPage> {
   OverlayPage? get _currentOverlay => _pageStack.lastOrNull;
 
   void _pushOverlay(OverlayPage page) {
-    setState(() => _pageStack.add(page));
+    _search(false);
+    if (_currentOverlay == page) return;
+    setState(() {
+      _pageStack.remove(page);
+      _pageStack.add(page);
+    });
   }
 
   void _popOverlay() {
     if (_pageStack.isNotEmpty) setState(() => _pageStack.removeLast());
   }
 
+  Widget? _goal, _account, _archived;
   Widget _buildOverlayWidget(OverlayPage page) {
     return switch (page) {
+      OverlayPage.goal => _goal!,
+      OverlayPage.account => _account!,
+      OverlayPage.archived => _archived!,
+      OverlayPage.notifications => const NotificationSettings(),
       OverlayPage.settings => SettingsPage(onOverlayNavigate: _pushOverlay),
       OverlayPage.graphs => const VisualRepresentationPage(),
+      OverlayPage.customization => CustomizationPage(navigate: _pushOverlay),
+      OverlayPage.tiles => const SectionPage(section: Section.tiles),
+      OverlayPage.dashboard => const SectionPage(section: Section.home),
+      OverlayPage.grouping => const SectionPage(section: Section.groups),
+      OverlayPage.charts => const SectionPage(section: Section.charts),
+      OverlayPage.gestures => const SectionPage(section: Section.gestures),
       OverlayPage.glass => const GlassSettingsPage(),
 
       OverlayPage.about => const AboutPage(),
@@ -56,62 +90,72 @@ class _MainPageState extends State<MainPage> {
   final GlobalKey<DrawerScaffoldState> _drawerKey =
       GlobalKey<DrawerScaffoldState>();
 
+  final _pagesKey = GlobalKey<MotionPagesState>();
   int _currentIndex = 0;
-  late PageController _pageController;
-  final List<Widget> _pages = const [
-    HomePage(),
-    WalletPage(),
-    PaymentsPage(),
-    SavingsPage(),
-    PlanPage(),
-  ];
 
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController(initialPage: _currentIndex);
-
-    _pageController.addListener(() {
-      final page = _pageController.page;
-      if (page == null) return;
-      if (page == page.roundToDouble()) {
-        final settled = page.round();
-        if (settled != _currentIndex) {
-          setState(() => _currentIndex = settled);
-        }
-      }
-    });
+  final _queries = List.generate(3, (_) => ValueNotifier<String?>(null));
+  bool _searching = false;
+  void _search(bool open) {
+    if (!_searching && !open) return;
+    _queries[_currentIndex].value = open ? '' : null;
+    setState(() => _searching = open);
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
+    for (final q in _queries) {
+      q.dispose();
+    }
     super.dispose();
   }
 
+  late final List<Widget> _pages = [
+    for (int i = 0; i < 3; i++)
+      ValueListenableBuilder<String?>(
+        valueListenable: _queries[i],
+        builder: (context, query, _) => switch (i) {
+          0 => HomePage(query: query),
+          1 => WalletPage(query: query),
+          _ => PaymentsPage(query: query),
+        },
+      ),
+    const SavingsPage(),
+    const RecurringPage(),
+    // Paint the tab background even while the account data is loading.
+    const Scaffold(body: AccountsPage()),
+  ];
+
+  void _onBottomTap(int index) {
+    if (!_hasOverlay && index == _currentIndex) {
+      _pagesKey.currentState?.scrollToTop();
+      return;
+    }
+    _onTabChange(index);
+  }
+
   void _onTabChange(int newIndex) {
-    if (_pageStack.isNotEmpty) setState(() => _pageStack.clear());
-    if (newIndex == _currentIndex) return;
-    _pageController.animateToPage(
-      newIndex,
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOutCubic,
-    );
+    _search(false);
+    if (!_hasOverlay && newIndex == _currentIndex) return;
+    setState(() {
+      _pageStack.clear();
+      _currentIndex = newIndex;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final homeSearch = context
+        .watchSection(Section.home)
+        .enabled(Option.search);
     return PopScope(
-      canPop: !_hasOverlay,
+      canPop: !_hasOverlay && !_searching,
       onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _searching) _search(false);
         if (!didPop && _hasOverlay) _popOverlay();
       },
       child: DrawerScaffold(
         currentIndex: _currentIndex,
-        onNavigate: (index) {
-          _onTabChange(index);
-          _popOverlay();
-        },
+        onNavigate: _onTabChange,
         onOverlayNavigate: _pushOverlay,
         activeOverlay: _currentOverlay,
         key: _drawerKey,
@@ -119,7 +163,24 @@ class _MainPageState extends State<MainPage> {
           top: false,
           child: Scaffold(
             appBar: CustomAppBar(
-              title: _currentOverlay?.label ?? "",
+              title:
+                  _currentOverlay?.label ??
+                  switch (_currentIndex) {
+                    1 => 'Wallet',
+                    3 => 'Savings',
+                    4 => 'Recurring',
+                    5 => 'Accounts',
+                    2 => 'Expenses',
+                    _ => '',
+                  },
+              onSearch:
+                  !_hasOverlay &&
+                      _currentIndex < 3 &&
+                      (_currentIndex != 0 || homeSearch)
+                  ? () => _search(true)
+                  : null,
+              onCloseSearch: _searching ? () => _search(false) : null,
+              query: _searching ? _queries[_currentIndex] : null,
               showBackButton: _hasOverlay,
               onBackTap: _popOverlay,
               onMenuTap: () => _drawerKey.currentState?.toggleDrawer(),
@@ -129,13 +190,15 @@ class _MainPageState extends State<MainPage> {
             body: ValueListenableBuilder<GlassConfig>(
               valueListenable: glassConfig,
               builder: (context, config, _) {
-                final fab = _hasOverlay ? null : _buildFAB(config);
+                final fab = _hasOverlay || _searching
+                    ? null
+                    : _buildFAB(config);
                 final controls = Stack(
                   children: [
                     if (config.navbar)
                       FloatingGlassNavBar(
                         currentIndex: _currentIndex,
-                        onTap: _onTabChange,
+                        onTap: _onBottomTap,
                       ),
                     if (fab != null)
                       Positioned(
@@ -147,31 +210,37 @@ class _MainPageState extends State<MainPage> {
                 );
                 return Stack(
                   children: [
-                    PageView(
-                      controller: _pageController,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: _pages,
-                    ),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      switchInCurve: Curves.easeInOutCubic,
-                      switchOutCurve: Curves.easeInOutCubic,
-                      transitionBuilder: (child, animation) {
-                        final slide = Tween<Offset>(
-                          begin: const Offset(1, 0),
-                          end: Offset.zero,
-                        ).animate(animation);
-                        return SlideTransition(position: slide, child: child);
+                    SavingsNavigation(
+                      close: _popOverlay,
+                      open: (page, route) {
+                        switch (route) {
+                          case SavingsRoute.accounts:
+                            _onTabChange(5);
+                            return;
+                          case SavingsRoute.account:
+                            _account = page;
+                            _pushOverlay(OverlayPage.account);
+                          case SavingsRoute.goal:
+                            _goal = page;
+                            _pushOverlay(OverlayPage.goal);
+                          case SavingsRoute.archived:
+                            _archived = page;
+                            _pushOverlay(OverlayPage.archived);
+                        }
                       },
-                      child: _hasOverlay
-                          ? KeyedSubtree(
-                              key: ValueKey(_currentOverlay),
-                              child: Container(
-                                color: Theme.of(context).colorScheme.surface,
-                                child: _buildOverlayWidget(_currentOverlay!),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
+                      child: MotionPages(
+                        key: _pagesKey,
+                        settingsPage: OverlayPage.settings,
+                        index: _currentIndex,
+                        tabs: _pages,
+                        overlays: {
+                          for (final page in _pageStack)
+                            page: ColoredBox(
+                              color: Theme.of(context).colorScheme.surface,
+                              child: _buildOverlayWidget(page),
+                            ),
+                        },
+                      ),
                     ),
                     if (config.navbar || (config.fab && fab != null))
                       LiquidGlassLayer(
@@ -195,7 +264,7 @@ class _MainPageState extends State<MainPage> {
                     ? const SizedBox.shrink()
                     : CustomBottomNavBar(
                         currentIndex: _currentIndex,
-                        onTap: _onTabChange,
+                        onTap: _onBottomTap,
                       );
               },
             ),
@@ -209,10 +278,13 @@ class _MainPageState extends State<MainPage> {
     void openSheet({Type? type}) {
       showModalBottomSheet(
         context: context,
+        sheetAnimationStyle: Motion.sheet(context),
         isScrollControlled: true,
         backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(10)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(context.settings.number(Option.corners)),
+          ),
         ),
         builder: (_) => type == null
             ? const AddTransactionSheet()
@@ -236,6 +308,8 @@ class _MainPageState extends State<MainPage> {
         );
       case 2:
         return buildButton(Iconsax.card_receive, () => openSheet());
+      case 4:
+        return buildButton(Iconsax.add_circle, () => showSchedule(context));
       case 3:
         return buildButton(
           Iconsax.add_circle,
@@ -249,7 +323,17 @@ class _MainPageState extends State<MainPage> {
 
 extension OverlayPageLabel on OverlayPage {
   String get label => switch (this) {
+    OverlayPage.goal => 'Savings details',
+    OverlayPage.account => 'Account activity',
+    OverlayPage.archived => 'Archived savings',
+    OverlayPage.notifications => "Reminders",
     OverlayPage.settings => "Settings",
+    OverlayPage.customization => 'Customization',
+    OverlayPage.tiles => 'Transaction tiles',
+    OverlayPage.dashboard => 'Home screen',
+    OverlayPage.grouping => 'Grouping',
+    OverlayPage.gestures => 'Gestures',
+    OverlayPage.charts => 'Charts',
     OverlayPage.graphs => "Graph View",
     OverlayPage.glass => "Glass Theme",
     OverlayPage.about => "About ",

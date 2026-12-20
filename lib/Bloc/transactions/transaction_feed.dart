@@ -1,13 +1,21 @@
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import '../../Database/ledger_queries.dart';
+
+typedef FeedChange = ({TxRow? before, TxRow? after, int? removedIndex});
 
 class _Page {
   _Page(this.rows, this.start)
     : count = rows!.length,
       end = cursorOf(rows.last),
-      lastTime = cursorOf(rows.last).time;
+      times = timestamps(rows);
+  static Int64List timestamps(List<TxRow> rows) =>
+      Int64List.fromList([for (final row in rows) cursorOf(row).time]);
+  // Keep dates available to collapsed headers after the payload is evicted.
+  Int64List times;
+  int get lastTime => times.last;
   List<TxRow>? rows;
-  int count, lastTime, start;
+  int count, start;
   final Cursor end;
 }
 
@@ -16,11 +24,14 @@ class TransactionFeed extends ChangeNotifier {
   TransactionFeed(this.scope, this.query);
   final Scope scope;
   final LedgerQueries query;
-  static const pageSize = 50;
+  static const pageSize = 25;
   final _pages = <_Page>[];
   final _resident = <_Page>{};
   final _loading = <int>{};
   final failures = <int>{};
+  // Available only during the notification for a committed row mutation.
+  FeedChange? _change;
+  FeedChange? get change => _change;
   int _generation = 0;
   bool more = true;
   int length = 0;
@@ -64,7 +75,7 @@ class TransactionFeed extends ChangeNotifier {
     }
   }
 
-  ({TxRow? row, int? previousTime, int page}) at(int index) {
+  int _block(int index) {
     if (index < 0 || index >= length) throw RangeError.index(index, this);
     int low = 0, high = _pages.length;
     while (low + 1 < high) {
@@ -75,7 +86,29 @@ class TransactionFeed extends ChangeNotifier {
         high = mid;
       }
     }
-    final i = low;
+    return low;
+  }
+
+  int timeAt(int index) {
+    final p = _pages[_block(index)];
+    return p.times[index - p.start];
+  }
+
+  int firstBefore(int timestamp) {
+    int lo = 0, hi = length;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (timeAt(mid) >= timestamp) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  ({TxRow? row, int? previousTime, int page}) at(int index) {
+    final i = _block(index);
     final p = _pages[i];
     final rows = p.rows;
     if (rows == null) return (row: null, previousTime: null, page: i);
@@ -144,7 +177,7 @@ class TransactionFeed extends ChangeNotifier {
         }
         final block = _pages[i];
         block.rows = rows.toList();
-        block.lastTime = cursorOf(rows.last).time;
+        block.times = _Page.timestamps(rows);
         _touch(block);
       }
     } catch (e) {
@@ -182,13 +215,14 @@ class TransactionFeed extends ChangeNotifier {
       reset();
       return;
     }
+    int? removedIndex;
     final oldIndex = remove ? _pageFor(cursorOf(before)) : -1;
     final newIndex = insert ? _pageFor(cursorOf(after)) : -1;
     for (final i in {oldIndex, newIndex}) {
       if (i < 0 || i >= _pages.length) continue;
       final p = _pages[i];
       final rows = p.rows;
-      if (rows == null || p.count >= 100) {
+      if (rows == null || p.count >= pageSize * 2) {
         reset();
         return;
       }
@@ -198,6 +232,7 @@ class TransactionFeed extends ChangeNotifier {
           reset();
           return;
         }
+        removedIndex = p.start + index;
         rows.removeAt(index);
         length--;
       }
@@ -213,7 +248,7 @@ class TransactionFeed extends ChangeNotifier {
         length++;
       }
       p.count = rows.length;
-      if (rows.isNotEmpty) p.lastTime = cursorOf(rows.last).time;
+      p.times = _Page.timestamps(rows);
     }
     if (newIndex == _pages.length && !more) {
       _append([after!]);
@@ -229,7 +264,16 @@ class TransactionFeed extends ChangeNotifier {
       start += p.count;
     }
     if (more && length < pageSize) load();
-    notifyListeners();
+    _change = (
+      before: remove ? before : null,
+      after: insert ? after : null,
+      removedIndex: removedIndex,
+    );
+    try {
+      notifyListeners();
+    } finally {
+      _change = null;
+    }
   }
 
   @override
