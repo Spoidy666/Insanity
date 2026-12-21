@@ -1,4 +1,5 @@
 import 'recurring_store.dart';
+import 'sms_store.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
@@ -40,7 +41,7 @@ Future<void> initializeDatabase({bool background = false}) async {
 
   _db = await openDatabase(
     path,
-    version: 8,
+    version: 9,
     singleInstance: !background,
     onConfigure: (db) async {
       await db.rawQuery('PRAGMA busy_timeout=5000');
@@ -77,6 +78,7 @@ Future<void> initializeDatabase({bool background = false}) async {
       await migrateAccounts(db);
       await migrateArchive(db);
       await migrateRecurring(db);
+      await migrateSms(db);
     },
 
     onUpgrade: (db, oldVersion, newVersion) async {
@@ -119,6 +121,7 @@ Future<void> initializeDatabase({bool background = false}) async {
       if (oldVersion < 6) await migrateAccounts(db);
       await migrateArchive(db);
       await migrateRecurring(db);
+      await migrateSms(db);
     },
   );
   await refreshAccounts();

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'transaction__event.dart';
+import 'transaction_event.dart';
 import 'transaction_state.dart';
 import 'transaction_feed.dart';
 import '../../Database/database_helper.dart';

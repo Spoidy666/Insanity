@@ -97,19 +97,21 @@ class _NavItem {
 
               const SizedBox(height: 4),
 
-              AnimatedDefaultTextStyle(
-                duration: Motion.time(context, 180),
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: Theme.of(
-                    context,
-                  ).textTheme.labelSmall?.fontFamily,
-                  fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
-                  color: isActive
-                      ? colorScheme.tertiary
-                      : colorScheme.onSurfaceVariant,
+              Flexible(
+                child: AnimatedDefaultTextStyle(
+                  duration: Motion.time(context, 180),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontFamily: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.fontFamily,
+                    fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
+                    color: isActive
+                        ? colorScheme.tertiary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
                 ),
-                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
               ),
             ],
           ),

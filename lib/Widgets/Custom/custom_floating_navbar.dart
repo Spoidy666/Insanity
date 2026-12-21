@@ -66,6 +66,14 @@ class _NavItem {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Semantics(
+      label: const [
+        'Home',
+        'Wallet',
+        'Expenses',
+        'Savings',
+        'Recurring',
+        'Accounts',
+      ][index],
       selected: isActive,
       button: true,
       child: GestureDetector(

@@ -1,7 +1,7 @@
 import 'package:spring_autumn/Bloc/savings_cubit.dart';
 import 'package:spring_autumn/Database/savings_store.dart';
 import 'package:spring_autumn/Model/savings.dart';
-import 'package:spring_autumn/Widgets/Graphs/piechart.dart';
+import 'package:spring_autumn/Widgets/Graphs/pie_chart.dart';
 import 'package:spring_autumn/Widgets/Graphs/bar_graph.dart';
 import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Bloc/Settings/font_size.dart';

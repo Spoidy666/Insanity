@@ -1,6 +1,7 @@
 import 'release_sheet.dart';
 import 'package:spring_autumn/Widgets/Transaction/category_icons.dart';
-import 'package:spring_autumn/Widgets/Custom/choice_sheet.dart';
+import '../../Bloc/Settings/payment_preferences.dart';
+import '../default_payment_method.dart';
 import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -8,14 +9,13 @@ import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'transaction_controls.dart';
-import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
+import 'package:spring_autumn/Bloc/transactions/transaction_event.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
 import 'package:spring_autumn/Database/database_helper.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_button_one.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_snackbar.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_text_field.dart';
-import 'package:spring_autumn/main.dart';
 import 'package:uuid/uuid.dart';
 
 class AddTransactionSheet extends StatefulWidget {
@@ -45,7 +45,8 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   void initState() {
     super.initState();
     selectedType = widget.defaultType;
-    selectedMethod = defaultMethod;
+    selectedMethod = payments.method;
+    account = payments.selected(selectedMethod, activeAccounts);
     _loadCategories();
   }
 
@@ -123,22 +124,13 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                 onChanged: (t) => setState(() => selectedType = t),
               ),
               const SizedBox(height: 15),
-              ChoiceField<String>(
-                title: 'Account',
-                value: account ?? defaultAccount(selectedMethod.name),
-                choices: activeAccounts,
-                onChanged: (v) => setState(() => account = v),
-              ),
-              const SizedBox(height: 15),
-              ChoiceField<Method>(
-                title: 'Payment method',
-                value: selectedMethod,
-                choices: {
-                  for (final m in Method.values)
-                    m: m == Method.upi ? 'UPI' : m.displayName,
-                },
-                icon: (v) => choiceIcon(v.name),
-                onChanged: (v) => setState(() => selectedMethod = v),
+              PaymentFields(
+                method: selectedMethod,
+                account: account,
+                onChanged: (m, id) => setState(() {
+                  selectedMethod = m;
+                  account = id;
+                }),
               ),
               const SizedBox(height: 12),
               CategoryField(
@@ -237,6 +229,13 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       return;
                     }
 
+                    if (!activeAccounts.containsKey(account)) {
+                      CustomSnackbar.show(
+                        context,
+                        message: 'Select an active account.',
+                      );
+                      return;
+                    }
                     final transaction = TransactionModel(
                       id: const Uuid().v4(),
                       title: titleController.text.trim(),
@@ -247,7 +246,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       amount: amount,
                       type: selectedType,
                       method: selectedMethod,
-                      accountId: account ?? defaultAccount(selectedMethod.name),
+                      accountId: account!,
                       transactionTimestamp: DateTime(
                         selectedDate.year,
                         selectedDate.month,
@@ -266,6 +265,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                             insertATransaction(transaction, release: release),
                       ))
                         return;
+                      await payments.remember(
+                        transaction.method,
+                        transaction.accountId!,
+                      );
                     } on MoneyError catch (e) {
                       if (context.mounted)
                         CustomSnackbar.show(context, message: e.message);

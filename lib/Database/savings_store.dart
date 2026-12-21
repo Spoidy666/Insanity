@@ -278,28 +278,44 @@ class SavingsStore {
     }
   }
 
-  Future<void> transfer(String from, String to, int amount) =>
-      db.transaction((tx) async {
-        requireMoney(
-          from != to && amount > 0,
-          'Choose two different accounts and a positive amount.',
-        );
-        final list = await accounts(tx);
-        final a = list.firstWhere((a) => a.id == from);
-        requireMoney(
-          !a.archived &&
-              amount <= a.available &&
-              !list.firstWhere((v) => v.id == to).archived,
-          'The source account has insufficient available funds.',
-        );
-        await tx.insert('transfers', {
-          'id': const Uuid().v4(),
-          'source': from,
-          'destination': to,
-          'amount': amount,
-          'at': DateTime.now().millisecondsSinceEpoch,
-        });
-      });
+  Future<void> transfer(String from, String to, int amount) => db.transaction(
+    (tx) => transferInTransaction(
+      tx,
+      from,
+      to,
+      amount,
+      DateTime.now().millisecondsSinceEpoch,
+    ),
+  );
+
+  Future<void> transferInTransaction(
+    Transaction tx,
+    String from,
+    String to,
+    int amount,
+    int at,
+  ) async {
+    requireMoney(
+      from != to && amount > 0,
+      'Choose two different accounts and a positive amount.',
+    );
+    final list = await accounts(tx);
+    final a = list.firstWhere((a) => a.id == from);
+    requireMoney(
+      !a.archived &&
+          amount <= a.available &&
+          !list.firstWhere((v) => v.id == to).archived,
+      'The source account has insufficient available funds.',
+    );
+    await tx.insert('transfers', {
+      'id': const Uuid().v4(),
+      'source': from,
+      'destination': to,
+      'amount': amount,
+      'at': at,
+    });
+  }
+
   Future<void> saveGoal(
     Goal g, {
     bool create = false,

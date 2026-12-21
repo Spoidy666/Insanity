@@ -1,7 +1,7 @@
 import '../Theme/motion.dart';
 import '../Widgets/Graphs/chart_model.dart';
 import '../Widgets/Graphs/bar_graph.dart';
-import '../Widgets/Graphs/piechart.dart';
+import '../Widgets/Graphs/pie_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';

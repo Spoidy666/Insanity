@@ -94,6 +94,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               Center(
                 child: BlocBuilder<ProfileCubit, ProfileModel>(
                   builder: (context, profile) {
+                    final name = profile.name.trim();
                     return Center(
                       child: Stack(
                         alignment: Alignment.bottomRight,
@@ -108,9 +109,8 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                                 : null,
                             child: profile.imagePath == null
                                 ? Text(
-                                    (profile.name != null &&
-                                            profile.name!.trim().isNotEmpty)
-                                        ? profile.name!.trim()[0].toUpperCase()
+                                    name.isNotEmpty
+                                        ? name.characters.first.toUpperCase()
                                         : "?",
                                     style: TextStyle(
                                       fontSize: 28,
@@ -134,7 +134,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                                   source: ImageSource.gallery,
                                 );
 
-                                if (picked != null) {
+                                if (picked != null && context.mounted) {
                                   final updated = context
                                       .read<ProfileCubit>()
                                       .state

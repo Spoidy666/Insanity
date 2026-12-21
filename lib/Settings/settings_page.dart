@@ -9,17 +9,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:iconsax/iconsax.dart';
 import 'package:spring_autumn/Bloc/profile/profile_cubit.dart';
-import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
+import 'package:spring_autumn/Bloc/transactions/transaction_event.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
 import 'package:spring_autumn/Database/database_helper.dart';
 import 'package:spring_autumn/Pages/main_page.dart';
 import 'package:spring_autumn/Settings/edit_profile_sheet.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_button_one.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_snackbar.dart';
-import 'package:spring_autumn/Widgets/curreny_selecter_tile.dart';
+import 'package:spring_autumn/Widgets/currency_selector_tile.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_primary_text.dart';
 import 'package:spring_autumn/Widgets/default_payment_method.dart';
-import 'package:spring_autumn/Widgets/importAndExport/import_export.dart';
+import 'package:spring_autumn/Widgets/import_export/import_export.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_scroll_physics.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -96,6 +96,17 @@ class SettingsPage extends StatelessWidget {
             SettingsPanel(
               children: [
                 const CurrencySelectorTile(),
+                SettingsRow(
+                  icon: Icons.shield_outlined,
+                  title: 'Security',
+                  onTap: () => onOverlayNavigate?.call(OverlayPage.security),
+                ),
+                if (Platform.isAndroid)
+                  SettingsRow(
+                    title: 'SMS Entry',
+                    icon: Icons.sms_outlined,
+                    onTap: () => onOverlayNavigate?.call(OverlayPage.sms),
+                  ),
                 SettingsRow(
                   title: 'Notifications and reminders',
                   icon: Icons.notifications_none_rounded,

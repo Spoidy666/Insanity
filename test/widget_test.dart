@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:spring_autumn/Pages/ledger_page.dart';
 import 'package:spring_autumn/Widgets/Graphs/chart_panel.dart';
-import 'package:spring_autumn/Widgets/Graphs/piechart.dart';
+import 'package:spring_autumn/Widgets/Graphs/pie_chart.dart';
 import 'package:spring_autumn/Widgets/Graphs/chart_model.dart';
 import 'package:spring_autumn/Widgets/Graphs/line_chart.dart';
-import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
+import 'package:spring_autumn/Bloc/transactions/transaction_event.dart';
 import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -21,7 +21,7 @@ import 'package:spring_autumn/Pages/visual_representation_page.dart';
 import 'package:spring_autumn/Model/transaction_model.dart'
     show DateFilter, DateFilterMode;
 import 'package:spring_autumn/Widgets/Transaction/recent_transactions.dart';
-import 'package:spring_autumn/Widgets/importAndExport/import_export.dart';
+import 'package:spring_autumn/Widgets/import_export/import_export.dart';
 
 final all = scopeFor(null, null);
 

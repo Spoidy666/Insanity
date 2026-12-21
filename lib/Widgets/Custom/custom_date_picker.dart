@@ -60,13 +60,14 @@ Future<DateTime?> pickSavingsDeadline(
 ) async => (await _open(context, initial, null, future: true))?.filter?.date;
 Future<DateTime?> pickScheduleStart(
   BuildContext context,
-  DateTime initial,
-) async => (await _open(
+  DateTime initial, {
+  String label = 'First date',
+}) async => (await _open(
   context,
   initial,
   null,
   future: true,
-  futureLabel: 'First date',
+  futureLabel: label,
 ))?.filter?.date;
 Future<_Choice?> _open(
   BuildContext context,

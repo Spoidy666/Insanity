@@ -25,6 +25,7 @@ void main() {
                   if (reads > 1)
                     {
                       'title': 'Rent',
+                      'id': 'rent',
                       'type': 'expense',
                       'state': 'pending',
                       'due': '2026-12-01',
@@ -47,6 +48,51 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Rent'), findsOneWidget);
     expect(reads, 2);
+    await tester.tap(find.text('Rent'));
+    await tester.pumpAndSettle();
+    expect(find.text('Change this amount only'), findsOneWidget);
+    expect(find.text('Edit schedule'), findsOneWidget);
+    await tester.tap(find.text('Delete schedule'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Recorded transactions will stay'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rent'), findsOneWidget);
+  });
+  testWidgets('Schedule editing keeps the series amount and next date', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: NewScheduleSheet(
+            {'a': 'Rent'},
+            schedule: {
+              'title': 'Lease',
+              'amount': 120025,
+              'actual': 10,
+              'type': 'expense',
+              'method': 'upi',
+              'account': 'default-bank',
+              'category': 'a',
+              'unit': 'month',
+              'step': 1,
+              'automatic': 0,
+              'start': '2026-01-31',
+              'cursor': 1,
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Lease'), findsOneWidget);
+    expect(find.text('1200.25'), findsOneWidget);
+    expect(find.text('UPI'), findsOneWidget);
+    expect(find.text('28 Feb 2026'), findsOneWidget);
   });
   test(
     'Only the latest missed entry and next reminder in range are notified',

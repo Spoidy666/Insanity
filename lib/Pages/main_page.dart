@@ -1,4 +1,8 @@
 import '../Settings/customization_page.dart';
+import '../Settings/sms_entry_page.dart';
+import '../Settings/security_page.dart';
+import '../Bloc/currency/exchange_rates.dart';
+import 'converter_page.dart';
 import '../Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +29,9 @@ import 'package:spring_autumn/Model/transaction_model.dart';
 import 'dart:math';
 
 enum OverlayPage {
+  security,
+  converter,
+  sms,
   goal,
   account,
   archived,
@@ -49,6 +56,7 @@ class MainPage extends StatefulWidget {
 }
 
 class _MainPageState extends State<MainPage> {
+  final _rates = ExchangeRates();
   final List<OverlayPage> _pageStack = [];
   bool get _hasOverlay => _pageStack.isNotEmpty;
   OverlayPage? get _currentOverlay => _pageStack.lastOrNull;
@@ -56,6 +64,7 @@ class _MainPageState extends State<MainPage> {
   void _pushOverlay(OverlayPage page) {
     _search(false);
     if (_currentOverlay == page) return;
+    if (_currentOverlay == OverlayPage.converter) _rates.leave();
     setState(() {
       _pageStack.remove(page);
       _pageStack.add(page);
@@ -63,12 +72,19 @@ class _MainPageState extends State<MainPage> {
   }
 
   void _popOverlay() {
+    if (_currentOverlay == OverlayPage.converter) _rates.leave();
     if (_pageStack.isNotEmpty) setState(() => _pageStack.removeLast());
   }
 
   Widget? _goal, _account, _archived;
   Widget _buildOverlayWidget(OverlayPage page) {
     return switch (page) {
+      OverlayPage.security => SecurityPage(rates: _rates),
+      OverlayPage.converter => ConverterPage(
+        rates: _rates,
+        openSecurity: () => _pushOverlay(OverlayPage.security),
+      ),
+      OverlayPage.sms => const SmsEntryPage(),
       OverlayPage.goal => _goal!,
       OverlayPage.account => _account!,
       OverlayPage.archived => _archived!,
@@ -83,7 +99,10 @@ class _MainPageState extends State<MainPage> {
       OverlayPage.gestures => const SectionPage(section: Section.gestures),
       OverlayPage.glass => const GlassSettingsPage(),
 
-      OverlayPage.about => const AboutPage(),
+      OverlayPage.about => AboutPage(
+        openSecurity: () => _pushOverlay(OverlayPage.security),
+        openSms: () => _pushOverlay(OverlayPage.sms),
+      ),
     };
   }
 
@@ -103,6 +122,7 @@ class _MainPageState extends State<MainPage> {
 
   @override
   void dispose() {
+    _rates.dispose();
     for (final q in _queries) {
       q.dispose();
     }
@@ -134,6 +154,7 @@ class _MainPageState extends State<MainPage> {
   }
 
   void _onTabChange(int newIndex) {
+    if (_currentOverlay == OverlayPage.converter) _rates.leave();
     _search(false);
     if (!_hasOverlay && newIndex == _currentIndex) return;
     setState(() {
@@ -197,7 +218,7 @@ class _MainPageState extends State<MainPage> {
                   children: [
                     if (config.navbar)
                       FloatingGlassNavBar(
-                        currentIndex: _currentIndex,
+                        currentIndex: _hasOverlay ? -1 : _currentIndex,
                         onTap: _onBottomTap,
                       ),
                     if (fab != null)
@@ -263,7 +284,7 @@ class _MainPageState extends State<MainPage> {
                 return config.navbar
                     ? const SizedBox.shrink()
                     : CustomBottomNavBar(
-                        currentIndex: _currentIndex,
+                        currentIndex: _hasOverlay ? -1 : _currentIndex,
                         onTap: _onBottomTap,
                       );
               },
@@ -323,10 +344,13 @@ class _MainPageState extends State<MainPage> {
 
 extension OverlayPageLabel on OverlayPage {
   String get label => switch (this) {
+    OverlayPage.converter => "Currency converter",
+    OverlayPage.security => "Security",
     OverlayPage.goal => 'Savings details',
     OverlayPage.account => 'Account activity',
     OverlayPage.archived => 'Archived savings',
     OverlayPage.notifications => "Reminders",
+    OverlayPage.sms => "SMS Entry",
     OverlayPage.settings => "Settings",
     OverlayPage.customization => 'Customization',
     OverlayPage.tiles => 'Transaction tiles',
@@ -336,6 +360,6 @@ extension OverlayPageLabel on OverlayPage {
     OverlayPage.charts => 'Charts',
     OverlayPage.graphs => "Graph View",
     OverlayPage.glass => "Glass Theme",
-    OverlayPage.about => "About ",
+    OverlayPage.about => "About",
   };
 }

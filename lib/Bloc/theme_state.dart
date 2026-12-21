@@ -28,8 +28,6 @@ class SetThemeMode extends ThemeEvent {
 
 class _SystemBrightnessChanged extends ThemeEvent {}
 
-class ToggleAccent extends ThemeEvent {}
-
 class ChangeAccentColor extends ThemeEvent {
   final Color color;
   const ChangeAccentColor(this.color);
@@ -175,7 +173,7 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState>
         ? event.settings
         : (
             seed: event is ChangeAccentColor ? event.color : prior.seed,
-            enabled: event is ToggleAccent ? !prior.enabled : true,
+            enabled: true,
             tint: prior.tint,
             black: prior.black,
           );

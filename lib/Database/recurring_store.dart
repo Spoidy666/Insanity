@@ -65,7 +65,7 @@ class RecurringStore {
   Future<List<RowData>> timeline() => db.rawQuery(
     """SELECT s.*,o.due,o.amount actual,o.state,a.name accountName FROM occurrences o JOIN schedules s ON s.id=o.schedule JOIN accounts a ON a.id=s.account WHERE o.state IN ('pending','blocked','upcoming') AND s.paused=0 ORDER BY o.due,s.title""",
   );
-  Future<void> add(RowData fields) async {
+  void _validate(RowData fields) {
     requireMoney(
       (fields['title'] as String).trim().isNotEmpty &&
           (fields['amount'] as int) > 0,
@@ -76,8 +76,58 @@ class RecurringStore {
           const {'day', 'week', 'month', 'year'}.contains(fields['unit']),
       'Invalid interval.',
     );
+  }
+
+  Future<void> add(RowData fields) async {
+    _validate(fields);
     await db.insert('schedules', {'id': const Uuid().v4(), ...fields});
   }
+
+  Future<void> edit(RowData original, RowData fields) => db.transaction((
+    tx,
+  ) async {
+    _validate(fields);
+    final id = original['id'];
+    final rows = await tx.query('schedules', where: 'id=?', whereArgs: [id]);
+    requireMoney(
+      rows.length == 1 &&
+          rows.single.entries.every((e) => original[e.key] == e.value),
+      'Schedule changed. Reopen it and try again.',
+    );
+    final timing = [
+      'start',
+      'step',
+      'unit',
+    ].any((key) => fields[key] != original[key]);
+    if (timing) {
+      requireMoney(
+        !dueFor(fields, 0).isBefore(dayOnly(DateTime.now())),
+        'Choose today or later for the next date.',
+      );
+      // Keep posted, skipped and review markers, even on a new cadence.
+      await tx.delete(
+        'occurrences',
+        where: "schedule=? AND state='upcoming'",
+        whereArgs: [id],
+      );
+    }
+    if (fields['amount'] != original['amount']) {
+      // Respect amounts explicitly changed for a single occurrence.
+      await tx.update(
+        'occurrences',
+        {'amount': fields['amount']},
+        where:
+            "schedule=? AND amount=? AND state IN ('upcoming','pending','blocked')",
+        whereArgs: [id, original['amount']],
+      );
+    }
+    await tx.update(
+      'schedules',
+      {...fields, if (timing) 'cursor': 0},
+      where: 'id=?',
+      whereArgs: [id],
+    );
+  });
 
   Future<void> pause(String id, bool paused, DateTime now) =>
       db.transaction((tx) async {
@@ -122,7 +172,7 @@ class RecurringStore {
   }
 
   // Never leave a transaction without its matching occurrence marker.
-  Future<void> _post(
+  Future<String> _post(
     DatabaseExecutor tx,
     RowData r,
     String date,
@@ -131,7 +181,7 @@ class RecurringStore {
   ) async {
     requireMoney(
       r['category'] != null,
-      'This category was deleted. Recreate the schedule.',
+      'This category was deleted. Edit the schedule to select another.',
     );
     final account = r['account'] as String;
     final a = Account.read(
@@ -150,8 +200,9 @@ class RecurringStore {
         cents <= a.balance,
         'Insufficient funds. Transfer money to this account first.',
       );
+    final ledgerId = const Uuid().v4();
     await tx.insert('transactions', {
-      'id': const Uuid().v4(),
+      'id': ledgerId,
       'account_id': account,
       'title': r['title'],
       'amount': cents / 100,
@@ -169,27 +220,39 @@ class RecurringStore {
       where: 'schedule=? AND due=?',
       whereArgs: [r['id'], date],
     );
+    return ledgerId;
   }
 
-  Future<void> confirm(RowData row, Release? release) => db.transaction((
-    tx,
+  Future<void> confirm(RowData row, Release? release) =>
+      db.transaction((tx) async {
+        await confirmInTransaction(tx, row, release);
+      });
+
+  Future<String> confirmInTransaction(
+    Transaction tx,
+    RowData row,
+    Release? release,
   ) async {
     final records = await tx.rawQuery(
       """SELECT s.*,o.amount actual FROM schedules s JOIN occurrences o ON s.id=o.schedule WHERE s.id=? AND o.due=? AND o.state IN ('pending','blocked') AND s.paused=0""",
       [row['id'], row['due']],
     );
     requireMoney(
-      records.length == 1 && records.single['actual'] == row['actual'],
+      records.length == 1 &&
+          records.single.entries.every(
+            (e) => e.key == 'cursor' || row[e.key] == e.value,
+          ),
       'This occurrence has changed. Refresh and try again.',
     );
-    await _post(
+    return _post(
       tx,
       records.single,
       row['due'] as String,
       row['actual'] as int,
       release,
     );
-  });
+  }
+
   // Bound each write lock. The cursor is advanced in the same commit as each
   // batch, so foreground and background checks can safely overlap.
   Future<int> process(DateTime now) async {

@@ -18,7 +18,7 @@ class TransactionDeleted extends TransactionEvent {
 }
 
 class TransactionUpdated extends TransactionEvent {
-  const TransactionUpdated(TxRow old, TxRow updated) : super(old, updated);
+  const TransactionUpdated(TxRow super.before, TxRow super.after);
 }
 
 class CategoryIconChanged extends TransactionEvent {

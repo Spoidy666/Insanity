@@ -5,6 +5,7 @@ import '../../Theme/theme.dart';
 
 class CategoryBadge extends StatelessWidget {
   const CategoryBadge({
+    super.key,
     required this.name,
     required this.options,
     this.selected = false,

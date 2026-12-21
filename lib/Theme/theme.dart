@@ -1,43 +1,80 @@
 import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:flutter/material.dart';
 
-final ThemeData lightmode = ThemeData(
-  highlightColor: Colors.transparent,
-  splashColor: Colors.transparent,
-  splashFactory: NoSplash.splashFactory,
-  brightness: Brightness.light,
-  fontFamily: 'Quicksand',
-  textTheme: AppType.textTheme,
-  listTileTheme: AppType.tiles(const ColorScheme.light()),
+// The neutral palettes use primary as a surface. Dialog actions need the
+// contrasting accent instead, including when a custom palette is disabled.
+ThemeData _withActions(ThemeData theme) {
+  final c = theme.colorScheme;
+  final ink = monochromeOn(c.tertiary);
+  return theme.copyWith(
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: c.tertiary,
+        foregroundColor: ink,
+        iconColor: ink,
+        textStyle: AppType.tileTitle,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: c.tertiary,
+        iconColor: c.tertiary,
+        textStyle: AppType.tileTitle,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: c.tertiary,
+        iconColor: c.tertiary,
+        textStyle: AppType.tileTitle,
+      ),
+    ),
+  );
+}
 
-  colorScheme: ColorScheme.light(
-    surface: const Color.fromRGBO(247, 247, 247, 1.0),
-    primary: Colors.grey.shade300,
-    primaryContainer: const Color(0xff07337e),
-    onPrimaryContainer: Colors.white,
-    surfaceContainer: Colors.grey.shade300,
-    onTertiary: Colors.white,
-    secondary: Colors.grey.shade700,
-    tertiary: Colors.black,
+final ThemeData lightmode = _withActions(
+  ThemeData(
+    highlightColor: Colors.transparent,
+    splashColor: Colors.transparent,
+    splashFactory: NoSplash.splashFactory,
+    brightness: Brightness.light,
+    fontFamily: 'Quicksand',
+    textTheme: AppType.textTheme,
+    listTileTheme: AppType.tiles(const ColorScheme.light()),
+
+    colorScheme: ColorScheme.light(
+      surface: const Color.fromRGBO(247, 247, 247, 1.0),
+      primary: Colors.grey.shade300,
+      onPrimary: Colors.black,
+      primaryContainer: const Color(0xff07337e),
+      onPrimaryContainer: Colors.white,
+      surfaceContainer: Colors.grey.shade300,
+      onTertiary: Colors.white,
+      secondary: Colors.grey.shade700,
+      tertiary: Colors.black,
+    ),
   ),
 );
-final ThemeData darkmode = ThemeData(
-  highlightColor: Colors.transparent,
-  splashColor: Colors.transparent,
-  splashFactory: NoSplash.splashFactory,
-  brightness: Brightness.dark,
-  fontFamily: 'Quicksand',
-  textTheme: AppType.textTheme,
-  listTileTheme: AppType.tiles(const ColorScheme.dark()),
-  colorScheme: ColorScheme.dark(
-    surface: Colors.black,
-    primary: Colors.grey.shade900,
-    primaryContainer: const Color(0xff07337e),
-    onPrimaryContainer: Colors.white,
-    surfaceContainer: Colors.grey.shade900,
-    onTertiary: Colors.black,
-    secondary: Colors.grey.shade600,
-    tertiary: Colors.white,
+final ThemeData darkmode = _withActions(
+  ThemeData(
+    highlightColor: Colors.transparent,
+    splashColor: Colors.transparent,
+    splashFactory: NoSplash.splashFactory,
+    brightness: Brightness.dark,
+    fontFamily: 'Quicksand',
+    textTheme: AppType.textTheme,
+    listTileTheme: AppType.tiles(const ColorScheme.dark()),
+    colorScheme: ColorScheme.dark(
+      surface: Colors.black,
+      primary: Colors.grey.shade900,
+      onPrimary: Colors.white,
+      primaryContainer: const Color(0xff07337e),
+      onPrimaryContainer: Colors.white,
+      surfaceContainer: Colors.grey.shade900,
+      onTertiary: Colors.black,
+      secondary: Colors.grey.shade600,
+      tertiary: Colors.white,
+    ),
   ),
 );
 
@@ -180,48 +217,50 @@ abstract final class InsanityTheme {
     if (cached != null) return cached;
     if (_cache.length >= 8) _cache.remove(_cache.keys.first);
     final c = colors(dark, settings);
-    return _cache[key] = ThemeData(
-      highlightColor: Colors.transparent,
-      splashColor: Colors.transparent,
-      splashFactory: NoSplash.splashFactory,
-      brightness: c.brightness,
-      fontFamily: 'Quicksand',
-      textTheme: AppType.textTheme,
-      listTileTheme: AppType.tiles(c),
-      colorScheme: c,
-      scaffoldBackgroundColor: c.surface,
-      canvasColor: c.surface,
-      cardColor: c.surfaceContainer,
-      dividerColor: c.outlineVariant,
-      iconTheme: IconThemeData(color: c.tertiary),
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: c.tertiary,
-        foregroundColor: c.onTertiary,
-      ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: c.surface,
-        foregroundColor: c.onSurface,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: c.surfaceContainerLow,
-        modalBackgroundColor: c.surfaceContainerLow,
-        surfaceTintColor: Colors.transparent,
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: c.surfaceContainerHigh,
-        surfaceTintColor: Colors.transparent,
-      ),
-      cardTheme: CardThemeData(
-        color: c.surfaceContainer,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-      ),
-      textSelectionTheme: TextSelectionThemeData(
-        cursorColor: c.primary,
-        selectionColor: c.primary.withValues(alpha: .25),
-        selectionHandleColor: c.primary,
+    return _cache[key] = _withActions(
+      ThemeData(
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
+        brightness: c.brightness,
+        fontFamily: 'Quicksand',
+        textTheme: AppType.textTheme,
+        listTileTheme: AppType.tiles(c),
+        colorScheme: c,
+        scaffoldBackgroundColor: c.surface,
+        canvasColor: c.surface,
+        cardColor: c.surfaceContainer,
+        dividerColor: c.outlineVariant,
+        iconTheme: IconThemeData(color: c.tertiary),
+        floatingActionButtonTheme: FloatingActionButtonThemeData(
+          backgroundColor: c.tertiary,
+          foregroundColor: c.onTertiary,
+        ),
+        appBarTheme: AppBarTheme(
+          backgroundColor: c.surface,
+          foregroundColor: c.onSurface,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+        ),
+        bottomSheetTheme: BottomSheetThemeData(
+          backgroundColor: c.surfaceContainerLow,
+          modalBackgroundColor: c.surfaceContainerLow,
+          surfaceTintColor: Colors.transparent,
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: c.surfaceContainerHigh,
+          surfaceTintColor: Colors.transparent,
+        ),
+        cardTheme: CardThemeData(
+          color: c.surfaceContainer,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        textSelectionTheme: TextSelectionThemeData(
+          cursorColor: c.primary,
+          selectionColor: c.primary.withValues(alpha: .25),
+          selectionHandleColor: c.primary,
+        ),
       ),
     );
   }

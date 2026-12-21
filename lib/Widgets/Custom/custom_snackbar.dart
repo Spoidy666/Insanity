@@ -75,11 +75,11 @@ class CustomSnackbar {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: bgColor.withOpacity(0.15),
+                color: bgColor.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(
                   context.settings.number(Option.corners),
                 ),
-                border: Border.all(color: Colors.white.withOpacity(0.2)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
               ),
               child: Text(
                 message,

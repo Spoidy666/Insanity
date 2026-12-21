@@ -6,7 +6,11 @@ class DrawerThemeToggle extends StatelessWidget {
   final bool isDark;
   final VoidCallback onToggle;
 
-  const DrawerThemeToggle({required this.isDark, required this.onToggle});
+  const DrawerThemeToggle({
+    super.key,
+    required this.isDark,
+    required this.onToggle,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -47,10 +51,10 @@ class DrawerThemeToggle extends StatelessWidget {
                 height: 30,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(context.panelRadius),
-                  color: colorScheme.surface.withOpacity(0.25),
+                  color: colorScheme.surface.withValues(alpha: 0.25),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.25),
+                      color: Colors.black.withValues(alpha: 0.25),
                       blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),

@@ -8,7 +8,7 @@ import '../Bloc/Settings/customization.dart';
 import '../Bloc/currency/currency_cubit.dart';
 import '../Bloc/savings_cubit.dart';
 import '../Bloc/transactions/transaction_bloc.dart';
-import '../Bloc/transactions/transaction__event.dart';
+import '../Bloc/transactions/transaction_event.dart';
 import '../Database/database_helper.dart' show refreshAccounts;
 import '../Database/savings_store.dart';
 import '../Model/savings.dart';

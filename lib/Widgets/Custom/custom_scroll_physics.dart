@@ -7,7 +7,9 @@ mixin _ScrollBudget on ScrollPhysics {
     double velocity,
     ScrollMetrics metrics,
     BuildContext context,
-  ) => velocity.abs() > metrics.viewportDimension * 2.5;
+  ) =>
+      metrics.hasViewportDimension &&
+      velocity.abs() > metrics.viewportDimension * 2.5;
 }
 
 class BouncingScrollPhysicsModified extends BouncingScrollPhysics

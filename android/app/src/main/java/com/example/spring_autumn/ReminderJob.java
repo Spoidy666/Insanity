@@ -21,6 +21,11 @@ public final class ReminderJob extends JobService {
     private FlutterEngine worker;
     private static MethodChannel ui;
     private static FlutterEngine attached;
+    static void smsChanged() {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (ui != null) ui.invokeMethod("smsChanged", null);
+        });
+    }
 
     public static void attach(Activity activity, FlutterEngine engine) {
         attached = engine;
@@ -46,6 +51,34 @@ public final class ReminderJob extends JobService {
         channel.setMethodCallHandler((call, result) -> {
             try {
                 switch(call.method) {
+                    case "smsAllowed":
+                        result.success(SmsReceiver.allowed(c)); return;
+                    case "smsAppInfo":
+                        c.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:"+c.getPackageName())));
+                        result.success(null); return;
+                    case "smsMissed":
+                        result.success(c.getSharedPreferences("sms_status",0).getBoolean("missed",false)); return;
+                    case "smsDismiss":
+                        c.getSharedPreferences("sms_status",0).edit().remove("missed").apply();
+                        result.success(null); return;
+                    case "smsEnabled":
+                        SmsReceiver.enable(c, Boolean.TRUE.equals(call.arguments));
+                        result.success(null); return;
+                    case "smsPermission": {
+                        Activity a = (Activity)c;
+                        if (!SmsReceiver.allowed(c)) {
+                            if (a.getPreferences(0).getBoolean("smsAsked",false)
+                                    && !a.shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)) {
+                                a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:"+c.getPackageName())));
+                            } else {
+                                a.getPreferences(0).edit().putBoolean("smsAsked",true).apply();
+                                a.requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS},7127);
+                            }
+                        }
+                        result.success(null); return;
+                    }
                     case "schedule": {
                         JobScheduler scheduler = c.getSystemService(JobScheduler.class);
                         boolean enabled = Boolean.TRUE.equals(call.arguments);

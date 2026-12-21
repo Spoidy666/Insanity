@@ -10,14 +10,17 @@ import 'package:spring_autumn/Bloc/Settings/font_size.dart';
 import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
 import 'package:spring_autumn/Bloc/profile/profile_cubit.dart';
 import 'package:spring_autumn/Bloc/theme_state.dart';
-import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
+import 'package:spring_autumn/Bloc/transactions/transaction_event.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
 import 'package:spring_autumn/Database/database_helper.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'package:spring_autumn/Pages/main_page.dart';
 import 'package:spring_autumn/Theme/glass.dart';
 
-late Method defaultMethod;
+import 'Bloc/Settings/payment_preferences.dart';
+
+Method get defaultMethod => payments.method;
+set defaultMethod(Method value) => payments.method = value;
 @pragma('vm:entry-point')
 Future<void> recurringWorker() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,11 +44,7 @@ void main() async {
   await loadGlassConfig();
   await initializeDatabase();
   final prefs = await SharedPreferences.getInstance();
-  final value = prefs.getString('default_method');
-  defaultMethod = Method.values.firstWhere(
-    (e) => e.name == value,
-    orElse: () => Method.cash,
-  );
+  payments.load(prefs);
 
   runApp(MyApp(preferences: prefs));
 }

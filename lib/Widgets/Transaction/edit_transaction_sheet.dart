@@ -1,6 +1,7 @@
 import 'release_sheet.dart';
 import 'package:spring_autumn/Widgets/Transaction/category_icons.dart';
-import 'package:spring_autumn/Widgets/Custom/choice_sheet.dart';
+import '../../Bloc/Settings/payment_preferences.dart';
+import '../default_payment_method.dart';
 import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -8,7 +9,7 @@ import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'transaction_controls.dart';
-import 'package:spring_autumn/Bloc/transactions/transaction__event.dart';
+import 'package:spring_autumn/Bloc/transactions/transaction_event.dart';
 import 'package:spring_autumn/Bloc/transactions/transaction_bloc.dart';
 import 'package:spring_autumn/Database/database_helper.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
@@ -51,7 +52,7 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
 
     selectedType = tx.type;
     selectedMethod = tx.method;
-    account = tx.accountId;
+    account = tx.accountId ?? defaultAccount(tx.method.name);
     selectedCategory = tx.categoryId;
     selectedDate = DateTime.fromMillisecondsSinceEpoch(tx.transactionTimestamp);
 
@@ -136,22 +137,13 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
               ),
               const SizedBox(height: 15),
 
-              ChoiceField<String>(
-                title: 'Account',
-                value: account ?? defaultAccount(selectedMethod.name),
-                choices: activeAccounts,
-                onChanged: (v) => setState(() => account = v),
-              ),
-              const SizedBox(height: 15),
-              ChoiceField<Method>(
-                title: 'Payment method',
-                value: selectedMethod,
-                choices: {
-                  for (final m in Method.values)
-                    m: m == Method.upi ? 'UPI' : m.displayName,
-                },
-                icon: (v) => choiceIcon(v.name),
-                onChanged: (v) => setState(() => selectedMethod = v),
+              PaymentFields(
+                method: selectedMethod,
+                account: account,
+                onChanged: (m, id) => setState(() {
+                  selectedMethod = m;
+                  account = id;
+                }),
               ),
               const SizedBox(height: 12),
               CategoryField(
@@ -199,13 +191,18 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
       return;
     }
 
-    final updated = widget.transaction.copyWith(
+    if (!activeAccounts.containsKey(account)) {
+      CustomSnackbar.show(context, message: 'Select an active account.');
+      return;
+    }
+    final original = widget.transaction;
+    final updated = original.copyWith(
       title: titleController.text.trim(),
       amount: amount,
       notes: notesController.text.trim(),
       type: selectedType,
       method: selectedMethod,
-      accountId: account ?? defaultAccount(selectedMethod.name),
+      accountId: account!,
       categoryId: selectedCategory,
       transactionTimestamp: DateTime(
         selectedDate.year,
@@ -221,25 +218,29 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
       if (!await saveWithSavings(
         context,
         (release) => updateTransaction(updated, release: release),
-      ))
+      )) {
         return;
+      }
+      if (updated.method != original.method ||
+          updated.accountId != original.accountId) {
+        await payments.remember(updated.method, updated.accountId!);
+      }
     } on MoneyError catch (e) {
-      if (context.mounted) CustomSnackbar.show(context, message: e.message);
+      if (mounted) CustomSnackbar.show(context, message: e.message);
       return;
     } catch (_) {
-      if (context.mounted)
+      if (mounted) {
         CustomSnackbar.show(context, message: 'Could not save transaction.');
+      }
       return;
     } finally {
       _savingTransaction = false;
     }
-    if (!bloc.isClosed)
+    if (!bloc.isClosed) {
       bloc.add(
-        TransactionUpdated(
-          transactionRow(widget.transaction),
-          transactionRow(updated),
-        ),
+        TransactionUpdated(transactionRow(original), transactionRow(updated)),
       );
+    }
     if (!mounted) return;
     if (context.settings.enabled(Option.haptics)) HapticFeedback.lightImpact();
     Navigator.pop(context);

@@ -1,4 +1,7 @@
 import 'dart:io';
+import '../Bloc/Settings/payment_preferences.dart';
+import '../Widgets/default_payment_method.dart';
+import '../Model/transaction_model.dart' show Method;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -6,7 +9,7 @@ import '../Bloc/recurring.dart';
 import '../Bloc/Settings/customization.dart';
 import '../Bloc/currency/currency_cubit.dart';
 import '../Bloc/transactions/transaction_bloc.dart';
-import '../Bloc/transactions/transaction__event.dart';
+import '../Bloc/transactions/transaction_event.dart';
 import '../Database/database_helper.dart';
 import '../Database/recurring_store.dart';
 import '../Model/savings.dart';
@@ -51,7 +54,7 @@ Future<void> _sync(BuildContext context, {bool changed = false}) async {
   }
 }
 
-Future<void> showSchedule(BuildContext context) async {
+Future<void> showSchedule(BuildContext context, {RowData? schedule}) async {
   late final List<Map<String, Object?>> cats;
   try {
     cats = await getAllCategories();
@@ -75,7 +78,7 @@ Future<void> showSchedule(BuildContext context) async {
     sheetAnimationStyle: Motion.sheet(context),
     builder: (_) => NewScheduleSheet({
       for (final r in cats) r['id'] as String: r['name'] as String,
-    }),
+    }, schedule: schedule),
   );
   if (saved == true && context.mounted) {
     try {
@@ -88,7 +91,8 @@ Future<void> showSchedule(BuildContext context) async {
 
 class NewScheduleSheet extends StatefulWidget {
   final Map<String, String> categories;
-  const NewScheduleSheet(this.categories, {super.key});
+  final RowData? schedule;
+  const NewScheduleSheet(this.categories, {super.key, this.schedule});
   @override
   State<NewScheduleSheet> createState() => _NewScheduleState();
 }
@@ -97,10 +101,33 @@ class _NewScheduleState extends State<NewScheduleSheet> {
   final title = TextEditingController(),
       amount = TextEditingController(),
       step = TextEditingController(text: '1');
-  String type = 'expense', method = 'cash', unit = 'month';
+  String type = 'expense', unit = 'month';
+  Method method = payments.method;
   String? account, category, error;
   DateTime start = dayOnly(DateTime.now());
   bool auto = false, busy = false;
+  late final DateTime initialNext;
+  bool datePicked = false;
+  @override
+  void initState() {
+    super.initState();
+    final r = widget.schedule;
+    if (r == null) {
+      account = payments.selected(method, activeAccounts);
+      return;
+    }
+    title.text = r['title'] as String;
+    amount.text = ((r['amount'] as int) / 100).toStringAsFixed(2);
+    step.text = r['step'].toString();
+    unit = r['unit'] as String;
+    method = Method.values.byName(r['method'] as String);
+    type = r['type'] as String;
+    account = r['account'] as String?;
+    category = r['category'] as String?;
+    auto = r['automatic'] == 1;
+    initialNext = start = dueFor(r, r['cursor'] as int);
+  }
+
   @override
   void dispose() {
     title.dispose();
@@ -117,19 +144,43 @@ class _NewScheduleState extends State<NewScheduleSheet> {
       if (every < 1 || every > 365) {
         throw const MoneyError('Use an interval between 1 and 365.');
       }
-      if (category == null) throw const MoneyError('Select a category.');
-      await recurring.add({
+      if (!widget.categories.containsKey(category))
+        throw const MoneyError('Select a category.');
+      if (!activeAccounts.containsKey(account))
+        throw const MoneyError('Select an active account.');
+      final original = widget.schedule;
+      final reschedule =
+          original != null &&
+          (every != original['step'] ||
+              unit != original['unit'] ||
+              (datePicked && start != initialNext));
+      final fields = <String, Object?>{
         'title': title.text.trim(),
         'amount': parseMoney(amount.text) ?? 0,
         'step': every,
         'unit': unit,
-        'start': iso(start),
-        'method': method,
+        'start': original == null || reschedule
+            ? iso(start)
+            : original['start'],
+        'method': method.name,
         'type': type,
         'category': category,
-        'account': account ?? defaultAccount(method),
+        'account': account!,
         'automatic': auto ? 1 : 0,
-      });
+      };
+      if (original == null) {
+        await recurring.add(fields);
+      } else {
+        await recurring.edit(original, fields);
+      }
+      if (original == null ||
+          original['method'] != fields['method'] ||
+          original['account'] != fields['account']) {
+        await payments.remember(
+          Method.values.byName(fields['method'] as String),
+          fields['account'] as String,
+        );
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -165,7 +216,15 @@ class _NewScheduleState extends State<NewScheduleSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          const Text('New recurring entry', style: AppType.pageTitle),
+          Text(
+            widget.schedule == null ? 'New recurring entry' : 'Edit schedule',
+            style: AppType.pageTitle,
+          ),
+          if (widget.schedule != null)
+            const Text(
+              'Changes apply to pending and future entries. Changing the date or interval replaces the upcoming entry. Recorded transactions stay unchanged.',
+              style: AppType.tileSubtitle,
+            ),
           CustomTextField(
             controller: title,
             label: 'Name',
@@ -180,25 +239,30 @@ class _NewScheduleState extends State<NewScheduleSheet> {
             'expense': 'Expense',
             'income': 'Income',
           }, (v) => type = v),
-          choice(
-            'Account',
-            account ?? defaultAccount(method),
-            activeAccounts,
-            (v) => account = v,
+          PaymentFields(
+            method: method,
+            account: account,
+            onChanged: (m, id) => setState(() {
+              method = m;
+              account = id;
+            }),
           ),
-          choice('Payment method', method, {
-            'cash': 'Cash',
-            'upi': 'UPI',
-            'card': 'Card',
-          }, (v) => method = v),
           choice('Category', category, widget.categories, (v) => category = v),
           SettingsRow(
-            title: 'First date',
+            title: widget.schedule == null ? 'First date' : 'Next date',
             icon: Icons.calendar_today_outlined,
             value: _date.format(start),
             onTap: () async {
-              final d = await pickScheduleStart(context, start);
-              if (mounted && d != null) setState(() => start = d);
+              final d = await pickScheduleStart(
+                context,
+                start,
+                label: widget.schedule == null ? 'First date' : 'Next date',
+              );
+              if (mounted && d != null)
+                setState(() {
+                  start = d;
+                  datePicked = true;
+                });
             },
           ),
           Row(
@@ -285,21 +349,24 @@ class _RecurringPageState extends State<RecurringPage> {
       context,
       title: r['title'] as String,
       selected: null,
-      choices: series
-          ? {
-              'pause': paused ? 'Resume from today' : 'Pause schedule',
-              'stop': 'Delete schedule',
-            }
-          : {
-              if (r['state'] != 'upcoming') 'post': 'Record now',
-              'edit': 'Change this amount only',
-              'skip': 'Skip this occurrence',
-            },
+      choices: {
+        if (!series) ...{
+          if (r['state'] != 'upcoming') 'post': 'Record now',
+          'edit': 'Change this amount only',
+          'skip': 'Skip this occurrence',
+        },
+        'series': 'Edit schedule',
+        if (series) 'pause': paused ? 'Resume from today' : 'Pause schedule',
+        'stop': 'Delete schedule',
+      },
     );
     if (!mounted || action == null) return;
     final id = r['id'] as String;
     try {
       switch (action) {
+        case 'series':
+          await showSchedule(context, schedule: r);
+          return;
         case 'pause':
           await recurring.pause(id, !paused, DateTime.now());
         case 'stop':
@@ -475,7 +542,7 @@ class _RecurringPageState extends State<RecurringPage> {
                             style: AppType.tileTitle,
                           ),
                           subtitle: Text(
-                            '${rules ? scheduled : r['accountName']}  ·  $status',
+                            '${rules ? scheduled : r['accountName']} · $status',
                             style: AppType.tileSubtitle,
                           ),
                           trailing: ConstrainedBox(

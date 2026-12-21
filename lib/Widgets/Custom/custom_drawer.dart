@@ -10,7 +10,7 @@ import 'package:spring_autumn/Pages/main_page.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_icon_button_one.dart';
 import 'package:spring_autumn/Widgets/drawer_button.dart';
 import 'package:spring_autumn/Widgets/drawer_theme_toggle.dart';
-import 'package:spring_autumn/Widgets/importAndExport/import_export.dart';
+import 'package:spring_autumn/Widgets/import_export/import_export.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_scroll_physics.dart';
 
 class CustomDrawer extends StatelessWidget {
@@ -125,6 +125,14 @@ class CustomDrawer extends StatelessWidget {
                             },
                             isActive: activeOverlay == OverlayPage.graphs,
                             i: Iconsax.status,
+                          ),
+                          const SizedBox(height: 10),
+                          CustomDrawerButton(
+                            name: "Convertion",
+                            onTap: () =>
+                                onOverlayNavigate(OverlayPage.converter),
+                            isActive: activeOverlay == OverlayPage.converter,
+                            i: Icons.currency_exchange_rounded,
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(

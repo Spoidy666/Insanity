@@ -46,9 +46,10 @@ class CustomDrawerButton extends StatelessWidget {
                 ),
               ),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   Icon(i, color: ink, size: 20),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 7),
                   Flexible(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,

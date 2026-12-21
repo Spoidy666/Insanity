@@ -14,7 +14,7 @@ import '../Transaction/recent_transactions.dart';
 import 'bar_graph.dart';
 import 'chart_data.dart';
 import 'chart_model.dart';
-import 'piechart.dart';
+import 'pie_chart.dart';
 
 void expandChart(BuildContext context, String title, Widget chart) {
   Navigator.of(context).push(

@@ -8,11 +8,12 @@ import '../Database/recurring_store.dart';
 import '../Database/savings_store.dart';
 import '../Model/savings.dart';
 import 'transactions/transaction_bloc.dart';
-import 'transactions/transaction__event.dart';
+import 'transactions/transaction_event.dart';
 import 'savings_cubit.dart';
 
 const reminders = MethodChannel('insanity/reminders');
 final scheduleRevision = ValueNotifier(0);
+final smsRevision = ValueNotifier(0);
 final jobWarning = ValueNotifier<String?>(null);
 RecurringStore get recurring => RecurringStore(ledgerDatabase);
 
@@ -210,6 +211,10 @@ class _ScheduleRunnerState extends State<ScheduleRunner>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     reminders.setMethodCallHandler((call) async {
+      if (call.method == 'smsChanged' && mounted) {
+        smsRevision.value++;
+        context.read<TransactionBloc>().add(const LoadTransactions());
+      }
       if (call.method == 'refresh' && mounted) {
         context.read<TransactionBloc>().add(const LoadTransactions());
         scheduleRevision.value++;

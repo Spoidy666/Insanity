@@ -2,14 +2,13 @@ import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sqflite/sqflite.dart' show Database;
-import '../../Bloc/transactions/transaction__event.dart';
+import '../../Bloc/transactions/transaction_event.dart';
 import '../../Bloc/transactions/transaction_bloc.dart';
 import '../../Database/ledger_queries.dart';
 import 'dart:io';
 import '../../Database/savings_store.dart' show checkReserves;
 import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -279,7 +278,9 @@ Future<void> exportTransactionsToCsv(BuildContext context) async {
       return;
     }
     if (Platform.isAndroid) {
-      await Share.shareXFiles([XFile(path)], text: 'Transactions export');
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(path)], text: 'Transactions export'),
+      );
     } else {
       CustomSnackbar.show(
         context,
