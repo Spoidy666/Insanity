@@ -1,3 +1,4 @@
+import 'package:spring_autumn/Widgets/Cards/home_balance_container.dart';
 import 'package:spring_autumn/Widgets/Graphs/pie_chart.dart';
 import 'package:spring_autumn/Widgets/Graphs/bar_graph.dart';
 import 'package:spring_autumn/Theme/glass.dart';
@@ -43,7 +44,7 @@ void main() {
       expect(cubit.state[Option.private], true);
       expect(cubit.state[Option.left], 'None');
       cubit.reset(Section.tiles);
-      expect(cubit.state[Option.style], 'Individual');
+      expect(cubit.state[Option.style], 'Grouped');
       expect(cubit.state[Option.insights], false);
       cubit.reset();
       expect(cubit.state, const Customization());
@@ -176,7 +177,12 @@ void main() {
         cubit.update(Option.insights, true);
         cubit.update(Option.private, true);
         await tester.pumpAndSettle();
-        expect(find.text('••••'), findsNWidgets(2));
+        expect(find.byType(HomeBalanceContainer), findsOneWidget);
+        expect(find.text('••••'), findsNWidgets(6));
+        await tester.tap(find.byTooltip('Show balance'));
+        await tester.pumpAndSettle();
+        expect(find.text('••••'), findsNothing);
+        expect(find.text('Largest expense'), findsOneWidget);
       } else if (section == Section.groups) {
         await tester.tap(find.text('Today'));
         await tester.pumpAndSettle();
@@ -417,7 +423,7 @@ void main() {
       Option.breakdown: 'Expandable',
       Option.filters: true,
       Option.search: true,
-      Option.style: 'Individual',
+      Option.style: 'Grouped',
       Option.size: 'Normal',
       Option.icons: true,
       Option.shape: 'Circle',
@@ -425,7 +431,7 @@ void main() {
       Option.signs: false,
       Option.grouping: 'Month',
       Option.monthlyNet: true,
-      Option.collapse: false,
+      Option.collapse: true,
       Option.left: 'Delete',
       Option.right: 'Edit',
       Option.hold: 'Select',
@@ -435,9 +441,13 @@ void main() {
       expect(cubit.state[entry.key], entry.value, reason: entry.key.name);
     }
     cubit.update(Option.signs, true);
+    cubit.update(Option.collapse, false);
+    cubit.update(Option.defaultChart, 'Line');
     cubit.update(Option.grouping, 'Day');
     await cubit.persist();
     expect(Customization.load(prefs)[Option.signs], true);
+    expect(Customization.load(prefs)[Option.collapse], false);
+    expect(Customization.load(prefs)[Option.defaultChart], 'Line');
     expect(Customization.load(prefs)[Option.grouping], 'Day');
   });
 

@@ -115,15 +115,15 @@ class _ReleaseSheetState extends State<ReleaseSheet> {
           Text(
             !valid
                 ? 'Check amounts against each saved balance.'
-                : remaining < 0
-                ? 'Reduce by ${money(-remaining)}'
+                : remaining <= 0
+                ? 'Releasing ${money(r.needed - remaining)}\nAvailable after payment  ${money(-remaining)}\nSavings remaining  ${money(r.goals.values.fold<int>(0, (sum, g) => sum + g.held) - r.needed + remaining)}'
                 : 'Still needed  ${money(remaining)}',
             style: AppType.tileTitle,
           ),
           const SizedBox(height: 12),
           CustomButtonOne(
             text: 'Withdraw and save transaction',
-            onTap: !valid || remaining != 0
+            onTap: !valid || remaining > 0
                 ? null
                 : () => Navigator.pop(context, {
                     for (final e in amounts.entries)

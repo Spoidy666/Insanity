@@ -83,6 +83,15 @@ class _History implements LedgerQueries {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _SlowHistory extends _History {
+  final ready = Completer<void>();
+  @override
+  Future<List<TxRow>> rows(Scope scope, Cursor? after, int limit) async {
+    if (scope.start == null) await ready.future;
+    return super.rows(scope, after, limit);
+  }
+}
+
 class _SlowCharts extends _History {
   final requests = <Completer<Map<String, double>>>[];
   @override
@@ -105,6 +114,64 @@ class _Bloc extends TransactionBloc {
 }
 
 void main() {
+  testWidgets(
+    'Long pressing the date keeps the last rows until All time is ready',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final q = _SlowHistory();
+      q.data.first['transaction_timestamp'] = DateTime(
+        2026,
+        4,
+        2,
+      ).millisecondsSinceEpoch;
+      final bloc = _Bloc(q);
+      final period = ValueNotifier<DateFilter?>(
+        DateFilter(DateTime(2026, 3), DateFilterMode.month),
+      );
+      addTearDown(bloc.close);
+      addTearDown(period.dispose);
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<TransactionBloc>.value(value: bloc),
+            BlocProvider(create: (_) => CurrencyCubit()),
+            BlocProvider(
+              create: (_) =>
+                  CustomizationCubit(null)..update(Option.showCharts, false),
+            ),
+          ],
+          child: MaterialApp(
+            home: LedgerPage(
+              type: model.Type.expense,
+              period: period,
+              query: null,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Row 1'), findsOneWidget);
+      await tester.longPress(find.text('Mar 2026'));
+      await tester.pump();
+      expect(period.value, isNull);
+      expect(find.text('Row 1'), findsOneWidget);
+      expect(find.text('Row 1').hitTestable(), findsNothing);
+      q.ready.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Row 0'), findsOneWidget);
+      expect(
+        tester
+            .widget<SliverFadeTransition>(
+              find.byType(SliverFadeTransition).first,
+            )
+            .opacity
+            .value,
+        1,
+      );
+      await tester.pumpAndSettle();
+    },
+  );
   testWidgets('Twelve collapsed months stay stable beyond the six-page cache', (
     tester,
   ) async {

@@ -201,6 +201,8 @@ class RecurringStore {
         'Insufficient funds. Transfer money to this account first.',
       );
     final ledgerId = const Uuid().v4();
+    final now = DateTime.now(), due = DateTime.parse(date);
+    final posted = now.copyWith(year: due.year, month: due.month, day: due.day);
     await tx.insert('transactions', {
       'id': ledgerId,
       'account_id': account,
@@ -210,7 +212,8 @@ class RecurringStore {
       'type': r['type'],
       'method': r['method'],
       'notes': 'Recurring',
-      'transaction_timestamp': DateTime.parse(date).millisecondsSinceEpoch,
+      'is_recurring': 1,
+      'transaction_timestamp': posted.millisecondsSinceEpoch,
       'created_at': DateTime.now().millisecondsSinceEpoch,
     });
     await resolveShortfall(tx, r['title'] as String, release);

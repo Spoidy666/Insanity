@@ -23,6 +23,7 @@ public final class SmsReceiver extends BroadcastReceiver {
     }
     @Override public void onReceive(Context context,Intent intent){
         if(!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction()) || !allowed(context)) return;
+        long received=System.currentTimeMillis();
         PendingResult pending=goAsync();
         Context app=context.getApplicationContext();
         queue.execute(()->{
@@ -56,7 +57,7 @@ public final class SmsReceiver extends BroadcastReceiver {
                                 }
                             }
                             @Override void write(String sql,Object[] args){db.execSQL(sql,args);}
-                        }.store(currency,entry,sender.trim().toUpperCase(Locale.ROOT),text,timestamp);
+                        }.store(currency,entry,sender.trim().toUpperCase(Locale.ROOT),text,timestamp,received);
                         db.setTransactionSuccessful();
                     } finally { db.endTransaction(); }
                 }

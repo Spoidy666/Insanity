@@ -1,3 +1,5 @@
+import '../Widgets/Cards/home_balance_container.dart';
+import 'package:fl_chart/fl_chart.dart';
 import '../Theme/motion.dart';
 import '../Widgets/Graphs/chart_model.dart';
 import '../Widgets/Graphs/bar_graph.dart';
@@ -51,7 +53,6 @@ class _PreviewState extends State<CustomizationPreview> {
     if (widget.section == Section.appearance) return const SizedBox.shrink();
     final p = widget.options;
     final c = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(context.panelRadius);
     final formatter = context.watch<CurrencyCubit>().state.moneyFormat();
     final tiles = context.watchSection(Section.tiles);
     final now = DateTime.now();
@@ -100,19 +101,6 @@ class _PreviewState extends State<CustomizationPreview> {
         ),
       ],
     );
-    Widget panel(List<Widget> children, {bool plain = false}) => Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: plain ? c.surface : c.surfaceContainer,
-        borderRadius: radius,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
-      ),
-    );
-    final canExpand = p[Option.breakdown] == 'Expandable';
     final grouped = p[Option.grouping] != 'None';
     final daily = p[Option.grouping] == 'Day';
     final collapse = grouped && p.enabled(Option.collapse);
@@ -125,7 +113,28 @@ class _PreviewState extends State<CustomizationPreview> {
       );
       return SizedBox(
         height: 166,
-        child: p[Option.defaultChart] == 'Bars'
+        child: p[Option.defaultChart] == 'Line'
+            ? LineChart(
+                LineChartData(
+                  borderData: FlBorderData(show: false),
+                  titlesData: const FlTitlesData(show: false),
+                  lineBarsData: [
+                    LineChartBarData(
+                      color: c.tertiary,
+                      barWidth: 3,
+                      isCurved: true,
+                      spots: const [
+                        FlSpot(0, 1),
+                        FlSpot(1, 3),
+                        FlSpot(2, 2),
+                        FlSpot(3, 4),
+                        FlSpot(4, 3),
+                      ],
+                    ),
+                  ],
+                ),
+              )
+            : p[Option.defaultChart] == 'Bars'
             ? CategoryBars(data: model, format: formatter, label: 'Expenses')
             : CategoryDonut(data: model, format: formatter, label: 'Expenses'),
       );
@@ -136,67 +145,9 @@ class _PreviewState extends State<CustomizationPreview> {
       Section.tiles => Column(
         children: [sample(last: false), sample(income: true, first: false)],
       ),
-      Section.home => GestureDetector(
-        onTap: canExpand ? () => setState(() => expanded = !expanded) : null,
-        child: panel([
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  p[Option.funds] == 'Available'
-                      ? 'Available balance'
-                      : 'Total balance',
-                  style: AppType.tileTitle,
-                ),
-              ),
-              if (canExpand)
-                Icon(expanded ? Icons.expand_less : Icons.expand_more),
-              Icon(
-                hidden
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                size: 18,
-              ),
-            ],
-          ),
-          Text(
-            money(p[Option.funds] == 'Available' ? 11875 : 14875),
-            style: AppType.pageTitle,
-          ),
-          if (!hidden && p.enabled(Option.allocation))
-            Text(
-              'In savings  ${money(3000)}  ·  ${p[Option.funds] == "Available" ? "Total" : "Available"}  ${money(p[Option.funds] == "Available" ? 14875 : 11875)}',
-              style: AppType.tileSubtitle,
-            ),
-          if (!hidden &&
-              (p[Option.breakdown] == 'Always visible' ||
-                  canExpand && expanded))
-            p[Option.breakdownSource] == 'Account'
-                ? pair(
-                    'Cash / Bank',
-                    p[Option.funds] == 'Available'
-                        ? '375 / 11500'
-                        : '375 / 14500',
-                  )
-                : pair('Cash · Card · UPI', '375 · 12500 · 2000'),
-          if (p.enabled(Option.monthly))
-            pair('Income / expenses', '${money(15000)} / ${money(125)}'),
-          if (p.enabled(Option.insights)) pair('Largest expense', money(125)),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  p.enabled(Option.filters)
-                      ? 'All   ·   Income   ·   Expenses'
-                      : 'Transactions',
-                  style: AppType.tileSubtitle,
-                ),
-              ),
-              if (p.enabled(Option.search)) const Icon(Icons.search, size: 18),
-            ],
-          ),
-        ], plain: p[Option.balance] == 'Plain'),
+      Section.home => HomeBalanceContainer(
+        key: ValueKey(hidden),
+        preview: true,
       ),
       Section.groups => Column(
         children: [

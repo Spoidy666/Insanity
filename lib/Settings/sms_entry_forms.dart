@@ -201,6 +201,7 @@ class _EditorState extends State<SmsEditor> {
         if (!ok) return;
         if (!ledger.isClosed) ledger.add(const LoadTransactions());
       }
+      if (!widget.mapping) smsRevision.value++;
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted)
@@ -243,6 +244,16 @@ class _EditorState extends State<SmsEditor> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
       ],
+      if (!mapping && row['currency'] == currency)
+        OutlinedButton(
+          onPressed: saving
+              ? null
+              : () async {
+                  if (await linkDebt(context, sms: row) && context.mounted)
+                    Navigator.pop(context, true);
+                },
+          child: const Text('Record as loan or repayment'),
+        ),
       if (widget.matches.isNotEmpty) ...[
         const Text('Possible matches', style: AppType.tileTitle),
         for (final m in widget.matches)

@@ -38,6 +38,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
 
   String? selectedCategory;
   DateTime selectedDate = DateTime.now();
+  bool timePicked = false;
 
   List<Map<String, Object?>> categories = [];
 
@@ -51,7 +52,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   }
 
   Future<void> _loadCategories() async {
-    final result = await getAllCategories();
+    final result = await entryCategories();
     if (!mounted) return;
     setState(() => categories = result);
   }
@@ -173,6 +174,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
               const SizedBox(height: 8),
               TransactionDateField(
                 selectedDate: selectedDate,
+                onTimePicked: () => timePicked = true,
                 onChanged: (date) => setState(() => selectedDate = date),
               ),
               CustomTextField(
@@ -247,11 +249,15 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       type: selectedType,
                       method: selectedMethod,
                       accountId: account!,
-                      transactionTimestamp: DateTime(
-                        selectedDate.year,
-                        selectedDate.month,
-                        selectedDate.day,
-                      ).millisecondsSinceEpoch,
+                      transactionTimestamp:
+                          (timePicked
+                                  ? selectedDate
+                                  : DateTime.now().copyWith(
+                                      year: selectedDate.year,
+                                      month: selectedDate.month,
+                                      day: selectedDate.day,
+                                    ))
+                              .millisecondsSinceEpoch,
                       createdAt: DateTime.now().millisecondsSinceEpoch,
                     );
 

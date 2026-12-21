@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'loans_page.dart';
+import '../Database/database_helper.dart';
+import '../Database/sms_store.dart';
+import '../Widgets/sms_review_alerts.dart';
 import '../Settings/customization_page.dart';
 import '../Settings/sms_entry_page.dart';
 import '../Settings/security_page.dart';
@@ -29,6 +34,7 @@ import 'package:spring_autumn/Model/transaction_model.dart';
 import 'dart:math';
 
 enum OverlayPage {
+  loans,
   security,
   converter,
   sms,
@@ -50,6 +56,21 @@ enum OverlayPage {
 
 class MainPage extends StatefulWidget {
   const MainPage({super.key});
+  static void openAgreement(BuildContext context, String id) {
+    final host = context.findAncestorStateOfType<_MainPageState>();
+    if (host != null) {
+      host._pushOverlay(OverlayPage.loans, agreement: id);
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Debts & Loans')),
+            body: LoansPage(agreement: id),
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   State<MainPage> createState() => _MainPageState();
@@ -57,15 +78,29 @@ class MainPage extends StatefulWidget {
 
 class _MainPageState extends State<MainPage> {
   final _rates = ExchangeRates();
+  int _reviewRequest = 0;
+
+  void _reviewSms() {
+    _drawerKey.currentState?.closeDrawer();
+    if (_currentOverlay == OverlayPage.sms) {
+      setState(() => _reviewRequest++);
+    } else {
+      _reviewRequest++;
+      _pushOverlay(OverlayPage.sms);
+    }
+  }
+
   final List<OverlayPage> _pageStack = [];
   bool get _hasOverlay => _pageStack.isNotEmpty;
   OverlayPage? get _currentOverlay => _pageStack.lastOrNull;
 
-  void _pushOverlay(OverlayPage page) {
+  String? _agreement;
+  void _pushOverlay(OverlayPage page, {String? agreement}) {
     _search(false);
     if (_currentOverlay == page) return;
     if (_currentOverlay == OverlayPage.converter) _rates.leave();
     setState(() {
+      if (page == OverlayPage.loans) _agreement = agreement;
       _pageStack.remove(page);
       _pageStack.add(page);
     });
@@ -79,12 +114,16 @@ class _MainPageState extends State<MainPage> {
   Widget? _goal, _account, _archived;
   Widget _buildOverlayWidget(OverlayPage page) {
     return switch (page) {
+      OverlayPage.loans => LoansPage(
+        key: ValueKey(_agreement),
+        agreement: _agreement,
+      ),
       OverlayPage.security => SecurityPage(rates: _rates),
       OverlayPage.converter => ConverterPage(
         rates: _rates,
         openSecurity: () => _pushOverlay(OverlayPage.security),
       ),
-      OverlayPage.sms => const SmsEntryPage(),
+      OverlayPage.sms => SmsEntryPage(key: ValueKey(_reviewRequest)),
       OverlayPage.goal => _goal!,
       OverlayPage.account => _account!,
       OverlayPage.archived => _archived!,
@@ -168,7 +207,7 @@ class _MainPageState extends State<MainPage> {
     final homeSearch = context
         .watchSection(Section.home)
         .enabled(Option.search);
-    return PopScope(
+    final page = PopScope(
       canPop: !_hasOverlay && !_searching,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _searching) _search(false);
@@ -293,6 +332,12 @@ class _MainPageState extends State<MainPage> {
         ),
       ),
     );
+    if (!Platform.isAndroid) return page;
+    return SmsReviewAlerts(
+      pending: () => SmsStore(ledgerDatabase).pendingIds(),
+      onReview: _reviewSms,
+      child: page,
+    );
   }
 
   Widget? _buildFAB(GlassConfig config) {
@@ -345,6 +390,7 @@ class _MainPageState extends State<MainPage> {
 extension OverlayPageLabel on OverlayPage {
   String get label => switch (this) {
     OverlayPage.converter => "Currency converter",
+    OverlayPage.loans => "Debts & Loans",
     OverlayPage.security => "Security",
     OverlayPage.goal => 'Savings details',
     OverlayPage.account => 'Account activity',

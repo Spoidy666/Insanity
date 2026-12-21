@@ -1,3 +1,10 @@
+import 'package:spring_autumn/Widgets/Transaction/ledger_filter_button.dart';
+import 'package:spring_autumn/Widgets/Transaction/transaction_details_dialog.dart';
+import 'package:spring_autumn/Pages/loans_page.dart';
+import 'package:spring_autumn/Model/loan.dart';
+import 'package:spring_autumn/Pages/visual_representation_page.dart';
+import 'package:spring_autumn/Widgets/Graphs/graph_layout.dart';
+import 'package:spring_autumn/Database/graph_report.dart';
 import 'package:spring_autumn/Bloc/savings_cubit.dart';
 import 'package:spring_autumn/Database/savings_store.dart';
 import 'package:spring_autumn/Model/savings.dart';
@@ -106,6 +113,267 @@ class _Transactions extends TransactionBloc {
 }
 
 void main() {
+  testWidgets('Select categories and payment methods together and clear them', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var filter = const LedgerFilter();
+    await t.pumpWidget(
+      BlocProvider<TransactionBloc>(
+        create: (_) => _Transactions(),
+        child: MaterialApp(
+          theme: darkmode,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (_, refresh) => LedgerFilterButton(
+                value: filter,
+                onChanged: (v) => refresh(() => filter = v),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> tap(Finder f) async {
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.byTooltip('Filters'));
+    await tap(find.text('Misc'));
+    await tap(find.text('UPI'));
+    await tap(find.text('Cash'));
+    await tap(find.text('Apply filters'));
+    expect(filter.count, 3);
+    final scope = scopeFor(
+      'expense',
+      model.DateFilter(DateTime(2026, 3), model.DateFilterMode.month),
+      advanced: filter,
+      search: 'coffee',
+    );
+    final row = {
+      'category_id': 'test',
+      'method': 'cash',
+      'notes': 'Coffee',
+      'type': 'expense',
+      'transaction_timestamp': DateTime(2026, 3, 2).millisecondsSinceEpoch,
+    };
+    expect(scope.includes(row), isTrue);
+    expect(scope.includes({...row, 'method': 'upi'}), isTrue);
+    expect(scope.includes({...row, 'method': 'card'}), isFalse);
+    expect(scope.includes({...row, 'category_id': 'other'}), isFalse);
+    expect(scope.includes({...row, 'notes': 'other'}), isFalse);
+    expect(scope.includes({...row, 'transaction_timestamp': 0}), isFalse);
+    await tap(find.byTooltip('Filters'));
+    await tap(find.text('Clear all'));
+    await tap(find.text('Apply filters'));
+    expect(filter.count, 0);
+    await tap(find.byTooltip('Filters'));
+    await tap(find.text('Misc'));
+    await tap(find.text('Cash'));
+    await tap(find.text('Apply filters'));
+    expect(filter.count, 2);
+    await t.longPress(find.byTooltip('Filters'));
+    await t.pumpAndSettle();
+    expect(filter.count, 0);
+    expect(find.text('Apply filters'), findsNothing);
+  });
+  testWidgets('Only linked transactions replace Edit with Debts & Loans', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final tx = model.TransactionModel(
+      id: 'a',
+      title: 'Travel',
+      categoryId: 'test',
+      amount: 100,
+      type: model.Type.expense,
+      method: model.Method.cash,
+      transactionTimestamp: 0,
+      createdAt: 0,
+    );
+    await t.pumpWidget(
+      BlocProvider(
+        create: (_) => CurrencyCubit(),
+        child: MaterialApp(
+          theme: darkmode,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Column(
+                children: [
+                  for (final key in ['normal', 'linked'])
+                    TextButton(
+                      onPressed: () => showTransactionDetailsDialog(
+                        context,
+                        transaction: tx,
+                        categoryName: 'Travel',
+                        agreement: key == 'linked' ? 'a' : null,
+                      ),
+                      child: Text(key),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final key in ['normal', 'linked']) {
+      await t.tap(find.text(key));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Edit'),
+        key == 'normal' ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Debts & Loans'),
+        key == 'linked' ? findsOneWidget : findsNothing,
+      );
+      await t.tap(find.text('Close'));
+      await t.pumpAndSettle();
+    }
+  });
+
+  for (final lent in [true, false]) {
+    testWidgets(
+      'Agreement activity and additional advance at phone width, lent=$lent',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(360, 760));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final type = lent ? 'expense' : 'income';
+        RowData entry(String id, int day, String direction) => {
+          'id': id,
+          'title': id,
+          'amount': day == 1 ? 1000 : 200,
+          'type': direction,
+          'transaction_timestamp': DateTime(
+            2025,
+            3,
+            day,
+          ).millisecondsSinceEpoch,
+          'method': 'cash',
+          'account_id': cashId,
+        };
+        final loan = Loan(
+          {
+            ...entry('Travel', 1, type),
+            'person': 'p',
+            'name': 'Alex',
+            'bank': lent ? 0 : 1,
+            'fee': 0,
+            'rate': 'free',
+          },
+          [
+            entry('Partial', 2, lent ? 'income' : 'expense'),
+            entry('Extra', 3, type),
+          ],
+        );
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<TransactionBloc>(create: (_) => _Transactions()),
+              BlocProvider(create: (_) => CurrencyCubit()),
+            ],
+            child: MaterialApp(
+              theme: darkmode,
+              home: LoansPage(load: () async => [loan]),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (!lent) expect(find.textContaining('Bank loan'), findsOneWidget);
+        await tester.ensureVisible(find.text('Travel').first);
+        await tester.tap(find.text('Travel').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Record repayment'), findsOneWidget);
+        expect(find.textContaining('Balance after'), findsNWidgets(3));
+        expect(find.text(lent ? 'Lend more' : 'Borrow more'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Graphs switch sections, inspect values and remember hidden charts',
+    (t) async {
+      SharedPreferences.setMockInitialValues({});
+      t.view.physicalSize = const Size(360, 740);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final prefs = await SharedPreferences.getInstance();
+      final options = CustomizationCubit(prefs);
+      addTearDown(options.close);
+      final data = GraphReport(null, opening: 1200);
+      for (int i = 0; i < 12; i++) {
+        final k = 2026 * 12 + i;
+        data.income[k] = 4000 + i * 200;
+        data.expenses[k] = i == 3 ? 6200 : 2000 + i * 80;
+        data.savings[k] = i == 2 ? -50 : 200;
+      }
+      data.goals.add((name: 'Trip', held: 200, target: 400));
+      data.methods['UPI'] = 450;
+      data.categories['test'] = data.expenses;
+      data.expenseAccounts['Bank'] = 450;
+      data.incomeAccounts['Bank'] = 4200;
+      data.recurrence['Recurring'] = 450;
+      await t.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: options),
+            BlocProvider<TransactionBloc>(create: (_) => _Transactions()),
+            BlocProvider(create: (_) => CurrencyCubit()),
+          ],
+          child: MaterialApp(
+            theme: darkmode,
+            home: VisualRepresentationPage(load: (_) async => data),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Income vs expenses'), findsOneWidget);
+      await t.tap(find.text('Monthly values').first);
+      await t.pumpAndSettle();
+      expect(find.text('November 2026'), findsWidgets);
+      await t.tap(find.text('November 2026').last);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Arrange graphs'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Income vs expenses').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Done'));
+      await t.pumpAndSettle();
+      expect(find.text('Income vs expenses'), findsNothing);
+      expect(
+        GraphLayout(
+          Customization.load(prefs)[Option.graphLayout] as String,
+        ).visible(GraphTab.overview),
+        isNot(contains(GraphKind.comparison)),
+      );
+      for (final label in ['Income', 'Expenses', 'Savings']) {
+        await t.tap(
+          find.descendant(of: find.byType(TabBar), matching: find.text(label)),
+        );
+        await t.pumpAndSettle();
+        for (int i = 0; i < (label == 'Expenses' ? 10 : 4); i++) {
+          await t.drag(
+            find.byType(ListView).hitTestable().first,
+            const Offset(0, -290),
+          );
+          await t.pumpAndSettle();
+        }
+        expect(
+          find.text(switch (label) {
+            'Income' => 'By account',
+            'Expenses' => 'Recurring vs other',
+            _ => 'Goal progress',
+          }),
+          findsOneWidget,
+        );
+      }
+    },
+  );
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     Future<void> font(String name, String path) async {
@@ -231,6 +499,37 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Wallet and Expenses include an expandable line chart', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await openApp(tester);
+    for (final tab in ['Expenses', 'Wallet']) {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byType(CategoryDonut).hitTestable(),
+        const Offset(-300, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byType(CategoryBars).hitTestable(),
+        const Offset(-300, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Expand trend').hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        find.text(tab == 'Wallet' ? 'Income' : 'Expenses').hitTestable(),
+        findsOneWidget,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+  });
 
   testWidgets(
     'Ledger charts, category drill down and app bar search stay scoped',

@@ -57,9 +57,11 @@ class TransactionDateField extends StatelessWidget {
   const TransactionDateField({
     super.key,
     required this.selectedDate,
+    this.onTimePicked,
     required this.onChanged,
   });
   final DateTime selectedDate;
+  final VoidCallback? onTimePicked;
   final ValueChanged<DateTime> onChanged;
   @override
   Widget build(BuildContext context) => ListTile(
@@ -68,11 +70,37 @@ class TransactionDateField extends StatelessWidget {
     subtitle: Text(
       '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
     ),
-    trailing: const Icon(Iconsax.calendar_edit),
+    trailing: TextButton.icon(
+      icon: const Icon(Iconsax.clock, size: 18),
+      label: Text(TimeOfDay.fromDateTime(selectedDate).format(context)),
+      onPressed: () async {
+        final t = await showTimePicker(
+          context: context,
+          initialTime: TimeOfDay.fromDateTime(selectedDate),
+        );
+        if (t == null || !context.mounted) return;
+        onTimePicked?.call();
+        onChanged(
+          selectedDate.copyWith(
+            hour: t.hour,
+            minute: t.minute,
+            second: 0,
+            millisecond: 0,
+            microsecond: 0,
+          ),
+        );
+      },
+    ),
     onTap: () async {
       final picked = await pickTransactionDate(context, selectedDate);
       if (picked != null && context.mounted) {
-        onChanged(picked);
+        onChanged(
+          selectedDate.copyWith(
+            year: picked.year,
+            month: picked.month,
+            day: picked.day,
+          ),
+        );
       }
     },
   );

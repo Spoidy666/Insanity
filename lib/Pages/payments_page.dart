@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import '../Widgets/Transaction/smart_period.dart';
 import '../Model/transaction_model.dart';
 import 'ledger_page.dart';
 
-final paymentsFilterNotifier = ValueNotifier<DateFilter?>(null);
+final paymentsFilterNotifier = SmartFilter();
 
 class PaymentsPage extends StatelessWidget {
   const PaymentsPage({super.key, this.query});

@@ -118,8 +118,8 @@ class ReleaseRequest extends MoneyError {
           parts.entries.every(
             (e) => e.value > 0 && e.value <= (goals[e.key]?.held ?? 0),
           ) &&
-          parts.values.fold<int>(0, (n, v) => n + v) == needed,
-      'Choose exactly the shortfall from eligible goals.',
+          parts.values.fold<int>(0, (n, v) => n + v) >= needed,
+      'Cover at least the shortfall from eligible goals.',
     );
   }
 }

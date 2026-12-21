@@ -1,3 +1,4 @@
+import 'graph_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../Bloc/Settings/customization.dart';
@@ -15,6 +16,7 @@ import 'bar_graph.dart';
 import 'chart_data.dart';
 import 'chart_model.dart';
 import 'pie_chart.dart';
+import 'line_chart.dart';
 
 void expandChart(BuildContext context, String title, Widget chart) {
   Navigator.of(context).push(
@@ -43,20 +45,22 @@ class ChartPanel extends StatelessWidget {
     super.key,
     required this.type,
     required this.filter,
+    this.advanced = const LedgerFilter(),
     this.bars,
     this.full = false,
   });
-  static const _plotHeight = 224.0;
+  static const _pageHeight = 224.0 + kMinInteractiveDimension;
   static const _dotsHeight = 32.0;
   static const _insets = EdgeInsets.fromLTRB(14, 4, 14, 6);
   final Type type;
   final DateFilter? filter;
+  final LedgerFilter advanced;
   // The ledger uses a pager. Graphs pins one plot per panel.
   final bool? bars;
   final bool full;
   @override
   Widget build(BuildContext context) {
-    final scope = scopeFor(type.name, filter);
+    final scope = scopeFor(type.name, filter, advanced: advanced);
     final options = context.watchSection(Section.charts);
     final theme = Theme.of(context);
     final label = type == Type.income ? 'Income' : 'Expenses';
@@ -65,11 +69,11 @@ class ChartPanel extends StatelessWidget {
         ? (MediaQuery.sizeOf(context).height - 186).clamp(210.0, 740.0)
         : 236.0;
     final contentHeight = bars == null
-        ? _plotHeight + _dotsHeight
-        : height + (full ? 0 : kMinInteractiveDimension);
+        ? _pageHeight + _dotsHeight
+        : height + (full ? 0 : kMinInteractiveDimension) + 40;
     return ChartData<Map<String, double>>(
       key: ValueKey(type),
-      loadingHeight: contentHeight + _insets.vertical + 40,
+      loadingHeight: contentHeight + _insets.vertical,
       load: (bloc) => bloc.categories(scope),
       builder: (context, totals, names) {
         final data = ChartModel(totals, names, options, theme.brightness);
@@ -89,7 +93,9 @@ class ChartPanel extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 12),
           padding: _insets,
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLow,
+            color: bars == null
+                ? theme.colorScheme.surfaceContainerLow
+                : theme.colorScheme.surfaceContainer,
             borderRadius: BorderRadius.circular(context.panelRadius),
           ),
           child: Column(
@@ -107,6 +113,7 @@ class ChartPanel extends StatelessWidget {
                         ChartPanel(
                           type: type,
                           filter: filter,
+                          advanced: advanced,
                           bars: bars,
                           full: true,
                         ),
@@ -119,17 +126,26 @@ class ChartPanel extends StatelessWidget {
                 _Carousel(
                   key: PageStorageKey((type, options[Option.defaultChart])),
                   model: data,
-                  plot: plot,
+                  plot: (i) => i == 2
+                      ? ExpenseLineChartCard(
+                          type: type,
+                          filter: filter,
+                          advanced: advanced,
+                          embedded: true,
+                        )
+                      : plot(i == 1),
+                  breakdown: () => _breakdown(context, type, filter, advanced),
                 )
               else
                 SizedBox(height: height, child: plot(bars!)),
-              CustomButtonOne(
-                text: 'View breakdown',
-                type: ButtonType.inline,
-                icon: Icons.sort_rounded,
-                foreground: theme.colorScheme.onSurface,
-                onTap: () => _breakdown(context, type, filter),
-              ),
+              if (bars != null)
+                CustomButtonOne(
+                  text: 'View breakdown',
+                  type: ButtonType.inline,
+                  icon: Icons.sort_rounded,
+                  foreground: theme.colorScheme.onSurface,
+                  onTap: () => _breakdown(context, type, filter, advanced),
+                ),
             ],
           ),
         );
@@ -139,15 +155,25 @@ class ChartPanel extends StatelessWidget {
 }
 
 class _Carousel extends StatefulWidget {
-  const _Carousel({super.key, required this.model, required this.plot});
+  const _Carousel({
+    super.key,
+    required this.model,
+    required this.plot,
+    required this.breakdown,
+  });
   final ChartModel model;
-  final Widget Function(bool) plot;
+  final Widget Function(int) plot;
+  final VoidCallback breakdown;
   @override
   State<_Carousel> createState() => _CarouselState();
 }
 
 class _CarouselState extends State<_Carousel> {
-  late int index = widget.model.settings[Option.defaultChart] == 'Bars' ? 1 : 0;
+  late int index = switch (widget.model.settings[Option.defaultChart]) {
+    'Line' => 2,
+    'Bars' => 1,
+    _ => 0,
+  };
   late final controller = PageController(initialPage: index);
   @override
   void dispose() {
@@ -162,22 +188,35 @@ class _CarouselState extends State<_Carousel> {
     return Column(
       children: [
         SizedBox(
-          height: ChartPanel._plotHeight,
+          height: ChartPanel._pageHeight,
           child: PageView.builder(
             controller: controller,
-            itemCount: 2,
+            itemCount: 3,
             onPageChanged: (i) => setState(() => index = i),
-            itemBuilder: (_, i) => widget.plot(i == 1),
+            itemBuilder: (_, i) => i == 2
+                ? widget.plot(i)
+                : Column(
+                    children: [
+                      Expanded(child: widget.plot(i)),
+                      CustomButtonOne(
+                        text: 'View breakdown',
+                        type: ButtonType.inline,
+                        icon: Icons.sort_rounded,
+                        foreground: ink,
+                        onTap: widget.breakdown,
+                      ),
+                    ],
+                  ),
           ),
         ),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 3; i++)
               Semantics(
                 button: true,
                 selected: i == index,
-                label: i == 0 ? 'Donut chart' : 'Bar chart',
+                label: const ['Donut chart', 'Bar chart', 'Line chart'][i],
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
@@ -219,92 +258,69 @@ Future<void> _breakdown(
   BuildContext context,
   Type type,
   DateFilter? filter,
+  LedgerFilter advanced,
 ) async {
-  final scope = scopeFor(type.name, filter);
-  final radius = BorderRadius.vertical(
-    top: Radius.circular(context.settings.number(Option.corners)),
-  );
-  final choice = await showModalBottomSheet<Slice>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    shape: RoundedRectangleBorder(borderRadius: radius),
-    sheetAnimationStyle: Motion.sheet(context),
-    builder: (context) => FractionallySizedBox(
-      heightFactor: .7,
-      child: ChartData<Map<String, double>>(
-        load: (b) => b.categories(scope),
-        builder: (context, totals, names) {
-          final model = ChartModel(
-            totals,
-            names,
-            context.watchSection(Section.charts),
-            Theme.of(context).brightness,
-          );
-          final current = context.watch<TransactionBloc>().state;
-          final icons = current is TransactionLoaded
-              ? current.categoryIcons
-              : const <String, String>{};
-          final format = context.watch<CurrencyCubit>().state.moneyFormat();
-          return Column(
-            children: [
-              Text(
-                type == Type.income
-                    ? 'Income by category'
-                    : 'Expenses by category',
-                style: AppType.pageTitle,
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: model.slices.length,
-                  itemBuilder: (_, i) {
-                    final item = model.slices[i];
-                    return ListTile(
-                      leading: CategoryBadge(
-                        name: item.name,
-                        iconKey: icons[item.id],
-                        options: context.settings,
-                        size: 38,
-                      ),
-                      title: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        spacing: 8,
-                        children: [
-                          Text(item.name),
-                          Text(
-                            format.format(item.value),
-                            style: AppType.tileTitle,
-                          ),
-                        ],
-                      ),
-                      subtitle: Row(
-                        children: [
-                          Expanded(
-                            child: LinearProgressIndicator(
-                              value: item.value / model.total,
-                              color: item.color,
-                              backgroundColor: item.color.withValues(
-                                alpha: .12,
-                              ),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(model.share(item)),
-                        ],
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.pop(context, item),
-                    );
-                  },
+  final scope = scopeFor(type.name, filter, advanced: advanced);
+  final choice = await graphSheet<Slice>(
+    context,
+    title: type == Type.income ? 'Income by category' : 'Expenses by category',
+    detail: 'Select a category to view its transactions',
+    icon: Icons.pie_chart_outline,
+    child: ChartData<Map<String, double>>(
+      load: (b) => b.categories(scope),
+      builder: (context, totals, names) {
+        final model = ChartModel(
+          totals,
+          names,
+          context.watchSection(Section.charts),
+          Theme.of(context).brightness,
+        );
+        final current = context.watch<TransactionBloc>().state;
+        final icons = current is TransactionLoaded
+            ? current.categoryIcons
+            : const <String, String>{};
+        final format = context.watch<CurrencyCubit>().state.moneyFormat();
+        return ListView.builder(
+          itemCount: model.slices.length,
+          itemBuilder: (_, i) {
+            final item = model.slices[i];
+            return GraphRow(
+              child: ListTile(
+                leading: CategoryBadge(
+                  name: item.name,
+                  iconKey: icons[item.id],
+                  options: context.settings,
+                  size: 38,
                 ),
+                title: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  children: [
+                    Text(item.name),
+                    Text(format.format(item.value), style: AppType.tileTitle),
+                  ],
+                ),
+                subtitle: Row(
+                  children: [
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        value: item.value / model.total,
+                        color: item.color,
+                        backgroundColor: item.color.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(model.share(item)),
+                  ],
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.pop(context, item),
               ),
-            ],
-          );
-        },
-      ),
+            );
+          },
+        );
+      },
     ),
   );
   if (choice == null || !context.mounted) return;
@@ -314,6 +330,7 @@ Future<void> _breakdown(
     filter,
     choice.name,
     categoryId: choice.id,
+    advanced: advanced,
   );
 }
 
@@ -322,45 +339,29 @@ Future<void> showChartTransactions(
   Type type,
   DateFilter? filter,
   String title, {
+  LedgerFilter advanced = const LedgerFilter(),
   String? categoryId,
   int? hour,
 }) async {
-  final radius = BorderRadius.vertical(
-    top: Radius.circular(context.settings.number(Option.corners)),
-  );
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
-    shape: RoundedRectangleBorder(borderRadius: radius),
-    sheetAnimationStyle: Motion.sheet(context),
-    builder: (_) => FractionallySizedBox(
-      heightFactor: .78,
-      child: Column(
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.pageTitle,
-          ),
-          Expanded(
-            child: CustomScrollView(
-              slivers: [
-                RecentTransactions(
-                  filter: type == Type.income
-                      ? TransactionFilter.income
-                      : TransactionFilter.expense,
-                  dateFilter: filter,
-                  categoryId: categoryId,
-                  hour: hour,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+  await graphSheet<void>(
+    context,
+    title: title,
+    icon: Icons.receipt_long_outlined,
+    detail: type == Type.income
+        ? 'Income transactions'
+        : 'Expense transactions',
+    child: CustomScrollView(
+      slivers: [
+        RecentTransactions(
+          filter: type == Type.income
+              ? TransactionFilter.income
+              : TransactionFilter.expense,
+          dateFilter: filter,
+          categoryId: categoryId,
+          advanced: advanced,
+          hour: hour,
+        ),
+      ],
     ),
   );
 }

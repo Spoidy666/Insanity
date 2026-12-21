@@ -27,6 +27,7 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 enum TransactionFilter { all, income, expense }
 
 class RecentTransactions extends StatefulWidget {
+  final LedgerFilter advanced;
   final int? hour;
   final String? categoryId;
   final String search;
@@ -37,6 +38,7 @@ class RecentTransactions extends StatefulWidget {
     super.key,
     required this.filter,
     required this.dateFilter,
+    this.advanced = const LedgerFilter(),
     this.categoryId,
     this.hour,
     this.search = "",
@@ -73,6 +75,7 @@ class _RecentTransactionsState extends State<RecentTransactions>
         old.filter != widget.filter ||
         old.hour != widget.hour ||
         old.categoryId != widget.categoryId ||
+        old.advanced != widget.advanced ||
         old.search != widget.search) {
       _fold.stop();
       _moving = null;
@@ -204,6 +207,7 @@ class _RecentTransactionsState extends State<RecentTransactions>
           dateFilter,
           search: widget.search,
           categories: match,
+          advanced: widget.advanced,
           hour: widget.hour,
         );
         final feed = bloc.feed(scope);
@@ -211,7 +215,13 @@ class _RecentTransactionsState extends State<RecentTransactions>
           (c) => c.state,
         );
         final list = _FeedView(
-          key: ValueKey(scope),
+          key: ValueKey((
+            scope.type,
+            scope.search,
+            scope.categories,
+            scope.advanced,
+            scope.hour,
+          )),
           feed: feed,
           builder: (context, change, progress) {
             final removed =
@@ -230,6 +240,7 @@ class _RecentTransactionsState extends State<RecentTransactions>
                 child: Center(
                   child: Text(
                     widget.search.isNotEmpty ||
+                            widget.advanced.count > 0 ||
                             dateFilter != null ||
                             type != null
                         ? 'No matching transactions'
@@ -357,6 +368,7 @@ class _RecentTransactionsState extends State<RecentTransactions>
                     DateFilter(date, DateFilterMode.month),
                     search: widget.search,
                     categories: match,
+                    advanced: widget.advanced,
                     hour: widget.hour,
                   );
                   final day = scopeFor(
@@ -364,6 +376,7 @@ class _RecentTransactionsState extends State<RecentTransactions>
                     DateFilter(date, DateFilterMode.day),
                     search: widget.search,
                     categories: match,
+                    advanced: widget.advanced,
                     hour: widget.hour,
                   );
                   final monthStart =
@@ -582,7 +595,11 @@ class _SettleCurve extends Curve {
 }
 
 class _FeedView extends StatefulWidget {
-  const _FeedView({super.key, required this.feed, required this.builder});
+  const _FeedView({
+    required super.key,
+    required this.feed,
+    required this.builder,
+  });
   final TransactionFeed feed;
   final Widget Function(BuildContext, FeedChange?, Animation<double>) builder;
   @override
@@ -599,6 +616,16 @@ class _FeedViewState extends State<_FeedView>
       });
   late final progress = controller.drive(CurveTween(curve: Motion.ease));
   FeedChange? change;
+  // Keep the last ready period attached while a new first page is pending.
+  _FeedView? previous;
+  bool get waiting =>
+      widget.feed.length == 0 && widget.feed.more && !widget.feed.failed;
+  void releasePrevious() {
+    previous?.feed.removeListener(repaintPrevious);
+    previous = null;
+  }
+
+  void repaintPrevious() => setState(() {});
   bool first = true;
   bool motionEnabled = false;
   @override
@@ -613,8 +640,15 @@ class _FeedViewState extends State<_FeedView>
     if (old.feed != widget.feed) {
       old.feed.removeListener(refresh);
       widget.feed.addListener(refresh);
+      if (!waiting) {
+        releasePrevious();
+      } else if (previous == null && (old.feed.length > 0 || !old.feed.more)) {
+        previous = old;
+        old.feed.addListener(repaintPrevious);
+      }
       change = null;
-      first = true;
+      first = false;
+      controller.value = 1;
     }
   }
 
@@ -631,6 +665,12 @@ class _FeedViewState extends State<_FeedView>
   }
 
   void refresh() {
+    if (previous != null) {
+      if (waiting) return;
+      releasePrevious();
+      setState(() {});
+      return;
+    }
     final mutation = widget.feed.change;
     if (mutation == null && widget.feed.length == 0 && widget.feed.more) {
       change = null;
@@ -650,6 +690,7 @@ class _FeedViewState extends State<_FeedView>
 
   @override
   void dispose() {
+    releasePrevious();
     widget.feed.removeListener(refresh);
     controller.dispose();
     super.dispose();
@@ -666,7 +707,10 @@ class _FeedViewState extends State<_FeedView>
     }
     return SliverFadeTransition(
       opacity: change == null ? progress : const AlwaysStoppedAnimation(1),
-      sliver: widget.builder(context, change, progress),
+      sliver: SliverIgnorePointer(
+        ignoring: previous != null,
+        sliver: (previous ?? widget).builder(context, change, progress),
+      ),
     );
   }
 }
@@ -958,6 +1002,7 @@ class _TransactionSlidableTileState extends State<TransactionSlidableTile>
           context,
           transaction: transactionFromRow(widget.tx),
           categoryName: widget.categoryName,
+          agreement: widget.tx["agreement"] as String?,
         );
     }
   }
@@ -1020,7 +1065,12 @@ class _TransactionSlidableTileState extends State<TransactionSlidableTile>
                               );
                             return;
                           }
-                          if (!bloc.isClosed) bloc.add(TransactionDeleted(tx));
+                          if (!bloc.isClosed)
+                            bloc.add(
+                              (tx['category_id'] as String).startsWith('loan-')
+                                  ? const LoadTransactions()
+                                  : TransactionDeleted(tx),
+                            );
                           if (context.mounted) Navigator.pop(context);
                         },
                       ),

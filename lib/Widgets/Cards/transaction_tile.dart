@@ -172,6 +172,7 @@ class TransactionTile extends StatelessWidget {
                 () => showTransactionDetailsDialog(
                   context,
                   transaction: transactionFromRow(transaction),
+                  agreement: transaction['agreement'] as String?,
                   categoryName: categoryName,
                 ),
           ),

@@ -1,4 +1,7 @@
+import '../Widgets/Transaction/ledger_filter_button.dart';
+import '../Database/ledger_queries.dart';
 import 'package:flutter/material.dart';
+import '../Widgets/Transaction/smart_period.dart';
 import '../Bloc/Settings/customization.dart';
 import '../Model/transaction_model.dart';
 import '../Theme/app_type.dart';
@@ -8,7 +11,7 @@ import '../Widgets/Custom/custom_scroll_physics.dart';
 import '../Widgets/Graphs/chart_panel.dart';
 import '../Widgets/Transaction/recent_transactions.dart';
 
-class LedgerPage extends StatelessWidget {
+class LedgerPage extends StatefulWidget {
   const LedgerPage({
     super.key,
     required this.type,
@@ -19,7 +22,14 @@ class LedgerPage extends StatelessWidget {
   final String? query;
   final ValueNotifier<DateFilter?> period;
   @override
+  State<LedgerPage> createState() => _LedgerPageState();
+}
+
+class _LedgerPageState extends State<LedgerPage> {
+  LedgerFilter advanced = const LedgerFilter();
+  @override
   Widget build(BuildContext context) {
+    final type = widget.type, period = widget.period, query = widget.query;
     final income = type == Type.income;
     final charts = context
         .watchSection(Section.charts)
@@ -27,11 +37,12 @@ class LedgerPage extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final ink = income ? colors.tileGain : colors.tileDebt;
     return Scaffold(
-      body: ValueListenableBuilder<DateFilter?>(
+      body: PeriodBuilder(
+        type: type,
         valueListenable: period,
         builder: (context, date, _) {
           return CustomScrollView(
-            key: PageStorageKey((type, query != null)),
+            key: PageStorageKey((type, query != null, advanced)),
             physics: const BouncingScrollPhysicsModified(),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
@@ -73,13 +84,21 @@ class LedgerPage extends StatelessWidget {
                           ),
                         ),
                       ),
+                      LedgerFilterButton(
+                        value: advanced,
+                        onChanged: (v) => setState(() => advanced = v),
+                      ),
                     ],
                   ),
                 ),
               ),
               if (query == null && charts)
                 SliverToBoxAdapter(
-                  child: ChartPanel(type: type, filter: date),
+                  child: ChartPanel(
+                    type: type,
+                    filter: date,
+                    advanced: advanced,
+                  ),
                 ),
               const SliverToBoxAdapter(child: SizedBox(height: 10)),
               RecentTransactions(
@@ -87,6 +106,7 @@ class LedgerPage extends StatelessWidget {
                     ? TransactionFilter.income
                     : TransactionFilter.expense,
                 dateFilter: date,
+                advanced: advanced,
                 search: query ?? '',
               ),
             ],

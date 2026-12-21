@@ -3,6 +3,7 @@ import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
+import '../../Pages/main_page.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
@@ -14,6 +15,7 @@ void showTransactionDetailsDialog(
   BuildContext context, {
   required TransactionModel transaction,
   required String categoryName,
+  String? agreement,
 }) {
   showMotionDialog(
     context: context,
@@ -107,8 +109,8 @@ void showTransactionDetailsDialog(
                         _detailRow(
                           "Time",
                           DateTime.fromMillisecondsSinceEpoch(
-                            transaction.createdAt,
-                          ).toString(),
+                            transaction.transactionTimestamp,
+                          ).toString().split(' ').last.split('.').first,
                           context,
                         ),
                         const Divider(thickness: 0.3),
@@ -125,10 +127,13 @@ void showTransactionDetailsDialog(
                     SizedBox(
                       width: double.infinity,
                       child: CustomButtonOne(
-                        text: "Edit",
+                        text: agreement == null ? "Edit" : "Debts & Loans",
                         onTap: () {
-                          Navigator.pop(context);
-
+                          Navigator.pop(dialogContext);
+                          if (agreement != null) {
+                            MainPage.openAgreement(context, agreement);
+                            return;
+                          }
                           showModalBottomSheet(
                             context: context,
                             sheetAnimationStyle: Motion.sheet(context),
@@ -149,7 +154,7 @@ void showTransactionDetailsDialog(
                         },
                       ),
                     ),
-                    const SizedBox(height: 5),
+
                     SizedBox(
                       width: double.infinity,
                       child: CustomButtonOne(

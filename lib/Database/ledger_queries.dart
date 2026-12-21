@@ -12,7 +12,19 @@ class CategoryMatch extends Equatable {
   List<Object> get props => [ids];
 }
 
+class LedgerFilter extends Equatable {
+  const LedgerFilter({this.categoryIds = const {}, this.methods = const {}});
+  final Set<String> categoryIds, methods;
+  int get count => categoryIds.length + methods.length;
+  bool accepts(TxRow row) =>
+      (categoryIds.isEmpty || categoryIds.contains(row['category_id'])) &&
+      (methods.isEmpty || methods.contains(row['method']));
+  @override
+  List<Object> get props => [categoryIds, methods];
+}
+
 typedef Scope = ({
+  LedgerFilter advanced,
   String? type,
   int? start,
   int? end,
@@ -43,6 +55,7 @@ Scope scopeFor(
   String? type,
   DateFilter? filter, {
   String search = "",
+  LedgerFilter advanced = const LedgerFilter(),
   CategoryMatch? categories,
   int? hour,
 }) {
@@ -52,6 +65,7 @@ Scope scopeFor(
       start: null,
       end: null,
       categories: categories,
+      advanced: advanced,
       hour: hour,
       search: search,
     );
@@ -60,6 +74,7 @@ Scope scopeFor(
   final day = byDay ? date.day : 1;
   return (
     categories: categories,
+    advanced: advanced,
     hour: hour,
     search: search,
     type: type,
@@ -74,6 +89,7 @@ Scope scopeFor(
 
 extension Matches on Scope {
   bool includes(TxRow row) {
+    if (!advanced.accepts(row)) return false;
     final matchesCategory =
         categories?.ids.contains(row['category_id']) ?? false;
     if (search.isEmpty && categories != null && !matchesCategory) return false;
@@ -110,6 +126,14 @@ class _Where {
       args.addAll(ids);
     }
     if (matches.isNotEmpty) clauses.add('(${matches.join(" OR ")})');
+    void restrict(String column, Set<String> values) {
+      if (values.isEmpty) return;
+      clauses.add('$column IN (${List.filled(values.length, "?").join(",")})');
+      args.addAll(values);
+    }
+
+    restrict('category_id', scope.advanced.categoryIds);
+    restrict('method', scope.advanced.methods);
     if (scope.hour != null) {
       clauses.add(
         "CAST(strftime('%H',transaction_timestamp/1000.0,'unixepoch','localtime') AS INTEGER) = ?",
@@ -151,8 +175,8 @@ class LedgerQueries {
       w.args.addAll([after.time, after.time, after.id]);
     }
     return db.rawQuery(
-      '''SELECT id,title,amount,type,method,account_id,category_id,transaction_timestamp,notes,created_at
- FROM transactions ${w.sql} ORDER BY transaction_timestamp DESC,id DESC LIMIT ?''',
+      '''SELECT id,title,amount,type,method,account_id,category_id,transaction_timestamp,notes,created_at,agreement
+ FROM loan_movements ${w.sql} ORDER BY transaction_timestamp DESC,id DESC LIMIT ?''',
       [...w.args, limit],
     );
   }
@@ -177,7 +201,7 @@ class LedgerQueries {
  SUM(CASE WHEN method='upi' THEN signed ELSE 0 END) upi,
  SUM(CASE WHEN type='income' THEN amount ELSE 0 END) income,
  SUM(CASE WHEN type='expense' THEN amount ELSE 0 END) expense
- FROM (SELECT method,type,amount,CASE WHEN type='income' THEN amount ELSE -amount END signed FROM transactions)''',
+ FROM (SELECT method,type,operating amount,CASE WHEN type='income' THEN amount ELSE -amount END signed FROM loan_movements)''',
     );
     double read(String key) => (result.single[key] as num?)?.toDouble() ?? 0;
     return (
@@ -197,7 +221,7 @@ class LedgerQueries {
       SUM(CASE WHEN type='income' THEN amount ELSE 0 END) income,
       SUM(CASE WHEN type='expense' THEN amount ELSE 0 END) expense,
       MAX(CASE WHEN type='expense' THEN amount ELSE 0 END) largest
-      FROM transactions ${w.sql} GROUP BY day""",
+      FROM operating_transactions ${w.sql} GROUP BY day""",
       w.args,
     );
     final days = <int, double>{};
@@ -226,7 +250,7 @@ class LedgerQueries {
   Future<Map<String, double>> categories(Scope scope) async {
     final w = _Where(scope);
     final rows = await db.rawQuery(
-      'SELECT category_id,SUM(amount) total FROM transactions ${w.sql} GROUP BY category_id ORDER BY MAX(transaction_timestamp) DESC,category_id',
+      'SELECT category_id,SUM(amount) total FROM operating_transactions ${w.sql} GROUP BY category_id ORDER BY MAX(transaction_timestamp) DESC,category_id',
       w.args,
     );
     return {
@@ -253,7 +277,7 @@ class LedgerQueries {
         ? "(strftime('%Y',$local)*12+strftime('%m',$local)-1)"
         : "CAST(strftime('${hourly ? '%H' : '%d'}',$local) AS INTEGER)";
     final rows = await db.rawQuery(
-      'SELECT $bucket bucket,SUM(amount) total FROM transactions ${w.sql} GROUP BY bucket ORDER BY bucket',
+      'SELECT $bucket bucket,SUM(amount) total FROM operating_transactions ${w.sql} GROUP BY bucket ORDER BY bucket',
       w.args,
     );
     if (rows.isEmpty) return {};

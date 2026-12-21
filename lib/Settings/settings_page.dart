@@ -1,3 +1,4 @@
+import '../Widgets/sms_review_alerts.dart';
 import 'package:spring_autumn/Widgets/Transaction/category_icons.dart';
 import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Widgets/Custom/settings_panel.dart';
@@ -28,6 +29,7 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pending = SmsReviewCount.of(context);
     return Scaffold(
       body: SingleChildScrollView(
         physics: BouncingScrollPhysicsModified(),
@@ -102,9 +104,24 @@ class SettingsPage extends StatelessWidget {
                   onTap: () => onOverlayNavigate?.call(OverlayPage.security),
                 ),
                 if (Platform.isAndroid)
-                  SettingsRow(
-                    title: 'SMS Entry',
-                    icon: Icons.sms_outlined,
+                  ListTile(
+                    title: const Text('SMS Entry'),
+                    leading: const SettingsIcon(Icons.sms_outlined),
+                    subtitle: pending == 0
+                        ? null
+                        : const Text('Pending review'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (pending > 0)
+                          Badge.count(
+                            count: pending,
+                            backgroundColor: const Color(0xffc62828),
+                            textColor: Colors.white,
+                          ),
+                        const Icon(Icons.chevron_right_rounded, size: 20),
+                      ],
+                    ),
                     onTap: () => onOverlayNavigate?.call(OverlayPage.sms),
                   ),
                 SettingsRow(
@@ -174,7 +191,7 @@ class SettingsPage extends StatelessWidget {
 }
 
 void _showDeleteCategoryPopup(BuildContext context) async {
-  final categories = await getAllCategories();
+  final categories = await entryCategories();
   if (!context.mounted) return;
 
   String? selectedCategoryId;

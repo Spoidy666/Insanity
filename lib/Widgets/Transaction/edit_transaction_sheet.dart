@@ -1,4 +1,6 @@
 import 'release_sheet.dart';
+import '../../Database/loan_store.dart';
+import '../../Pages/loans_page.dart';
 import 'package:spring_autumn/Widgets/Transaction/category_icons.dart';
 import '../../Bloc/Settings/payment_preferences.dart';
 import '../default_payment_method.dart';
@@ -27,7 +29,7 @@ class EditTransactionSheet extends StatefulWidget {
 }
 
 class _EditTransactionSheetState extends State<EditTransactionSheet> {
-  bool _savingTransaction = false;
+  bool _savingTransaction = false, linked = false;
   late final TextEditingController titleController;
   late final TextEditingController amountController;
   late final TextEditingController notesController;
@@ -60,9 +62,14 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
   }
 
   Future<void> _loadCategories() async {
-    final result = await getAllCategories();
+    final result = await entryCategories();
     if (!mounted) return;
-    setState(() => categories = result);
+    final root = await LoanStore.linked(ledgerDatabase, widget.transaction.id);
+    if (mounted)
+      setState(() {
+        categories = result;
+        linked = root != null;
+      });
   }
 
   @override
@@ -75,6 +82,20 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (linked)
+      return SafeArea(
+        child: FilledButton(
+          onPressed: () async {
+            if (await linkDebt(
+                  context,
+                  source: transactionRow(widget.transaction),
+                ) &&
+                context.mounted)
+              Navigator.pop(context);
+          },
+          child: const Text('Edit in Debts & Loans'),
+        ),
+      );
     return SafeArea(
       top: false,
       child: AnimatedPadding(
@@ -174,6 +195,21 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
                   onTap: _saveChanges,
                 ),
               ),
+              Center(
+                child: TextButton(
+                  onPressed: _savingTransaction
+                      ? null
+                      : () async {
+                          if (await linkDebt(
+                                context,
+                                source: transactionRow(widget.transaction),
+                              ) &&
+                              context.mounted)
+                            Navigator.pop(context);
+                        },
+                  child: const Text('Link original transaction to a loan'),
+                ),
+              ),
 
               const SizedBox(height: 12),
             ],
@@ -204,11 +240,7 @@ class _EditTransactionSheetState extends State<EditTransactionSheet> {
       method: selectedMethod,
       accountId: account!,
       categoryId: selectedCategory,
-      transactionTimestamp: DateTime(
-        selectedDate.year,
-        selectedDate.month,
-        selectedDate.day,
-      ).millisecondsSinceEpoch,
+      transactionTimestamp: selectedDate.millisecondsSinceEpoch,
     );
 
     final bloc = context.read<TransactionBloc>();

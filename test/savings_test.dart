@@ -52,16 +52,16 @@ void main() {
     'one': (name: 'Bike', held: 600),
     'two': (name: 'Laptop', held: 500),
   });
-  test('Cannot overdraw, substitute a goal or release more than needed', () {
+  test('Allow surplus without overdrawing goals or underfunding', () {
     for (final split in [
       {'one': 700, 'two': 200},
-      {'one': 600, 'two': 400},
       {'one': 400},
       {'three': 900},
     ]) {
       expect(() => request.validate(split), throwsA(isA<MoneyError>()));
     }
     request.validate({'one': 400, 'two': 500});
+    request.validate({'one': 600, 'two': 400});
   });
   testWidgets('Cancel or split a shortfall across two goals', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -95,11 +95,11 @@ void main() {
     await tap('Cancel');
     expect(attempts, [null]);
     await tap('Pay');
-    await tester.enterText(find.byType(TextField).first, '4');
+    await tester.enterText(find.byType(TextField).first, '6');
     await tester.enterText(find.byType(TextField).last, '5');
     await tester.pumpAndSettle();
     await tap('Withdraw and save transaction');
-    expect(attempts.last!.parts, {'one': 400, 'two': 500});
+    expect(attempts.last!.parts, {'one': 600, 'two': 500});
   });
   final jan = DateTime(2026, 1, 1), feb = DateTime(2026, 2, 1);
   Goal laptop({

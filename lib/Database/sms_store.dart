@@ -33,11 +33,109 @@ const smsSchema = [
   '''CREATE INDEX IF NOT EXISTS sms_history ON sms_entries(state,received DESC)''',
   '''CREATE INDEX IF NOT EXISTS sms_match ON sms_entries(cents,received)''',
   '''CREATE INDEX IF NOT EXISTS sms_ref ON sms_entries(reference,suffix)''',
+  '''INSERT OR IGNORE INTO categories(id,name)
+     SELECT 'uuid-uncategorised','Uncategorised'
+     WHERE NOT EXISTS(SELECT 1 FROM categories WHERE name='Uncategorised' COLLATE NOCASE)''',
+  '''CREATE TABLE IF NOT EXISTS sms_retention(
+    id INTEGER PRIMARY KEY CHECK(id=1), days INTEGER NOT NULL CHECK(days IN (0,7,30,90,180)))''',
+  '''INSERT OR IGNORE INTO sms_retention SELECT 1,
+      CASE WHEN EXISTS(SELECT 1 FROM sms_entries) THEN 0 ELSE 90 END''',
+  '''CREATE TABLE IF NOT EXISTS sms_recent(
+    id TEXT PRIMARY KEY, sender TEXT, suffix TEXT, reference TEXT, type TEXT,
+    cents INTEGER, currency TEXT, ledger TEXT, expires INTEGER NOT NULL)''',
+  '''CREATE INDEX IF NOT EXISTS sms_recent_ref ON sms_recent(reference,suffix)''',
+  '''CREATE INDEX IF NOT EXISTS sms_recent_expiry ON sms_recent(expires)''',
+  '''CREATE INDEX IF NOT EXISTS sms_recent_ledger ON sms_recent(ledger)''',
+  '''CREATE INDEX IF NOT EXISTS sms_entries_ledger ON sms_entries(ledger)''',
+  '''CREATE TRIGGER IF NOT EXISTS sms_keep_reference AFTER DELETE ON sms_entries
+     WHEN OLD.state <> 'pending' BEGIN
+       INSERT OR REPLACE INTO sms_recent VALUES(OLD.id,OLD.sender,OLD.suffix,OLD.reference,
+         OLD.type,OLD.cents,OLD.currency,OLD.ledger,strftime('%s','now')+2592000);
+     END''',
+  '''CREATE VIEW IF NOT EXISTS sms_expired AS SELECT id FROM sms_entries
+     WHERE state IN ('automatic','approved','rejected','transfer')
+     AND (SELECT days FROM sms_retention)>0
+     AND received < (strftime('%s','now')-(SELECT days FROM sms_retention)*86400)*1000''',
+  '''CREATE TRIGGER IF NOT EXISTS sms_auto_clean AFTER INSERT ON sms_entries BEGIN
+    DELETE FROM sms_recent WHERE expires <= strftime('%s','now');
+    DELETE FROM sms_entries WHERE id IN (SELECT id FROM sms_expired);
+  END''',
 ];
+
+enum SmsClear { processed, rejected, removed }
+
+String smsSenderGroup(String sender) =>
+    RegExp(r'^[A-Z]{2}-[A-Z0-9]{6}-[ST]$').hasMatch(sender)
+    ? '**${sender.substring(2)}'
+    : sender;
 
 class SmsStore {
   final Database db;
   SmsStore(this.db);
+
+  Future<Set<String>> pendingIds() async {
+    final rows = await db.query(
+      'sms_entries',
+      columns: ['id'],
+      where: "state='pending'",
+    );
+    return {for (final row in rows) row['id'] as String};
+  }
+
+  Future<void> prune({int? days}) => db.transaction((tx) async {
+    if (days != null) {
+      await tx.update('sms_retention', {'days': days}, where: 'id=1');
+    }
+    await tx.delete('sms_recent', where: "expires <= strftime('%s','now')");
+    await tx.delete('sms_entries', where: 'id IN (SELECT id FROM sms_expired)');
+  });
+
+  Future<int> clear(SmsClear scope, {String? id}) {
+    final filter = switch (scope) {
+      SmsClear.processed => "state <> 'pending'",
+      SmsClear.rejected => "state = 'rejected'",
+      SmsClear.removed =>
+        "state IN ('automatic','approved') AND ledger IS NULL",
+    };
+    return db.delete(
+      'sms_entries',
+      where: id == null ? filter : '($filter) AND id=?',
+      whereArgs: id == null ? null : [id],
+    );
+  }
+
+  Future<int> historyBytes() async {
+    final result = await db.rawQuery("""SELECT COALESCE(SUM(64+length(CAST(
+      id||sender||suffix||reference||merchant||title||currency||type||method||
+      IFNULL(account,'')||IFNULL(category,'')||notes||reason||state||IFNULL(ledger,'')
+      AS BLOB))),0) bytes FROM sms_entries""");
+    return result.single['bytes'] as int;
+  }
+
+  Future<void> setGroup(
+    String group,
+    String suffix,
+    String account,
+    bool enabled,
+  ) async {
+    requireMoney(
+      RegExp(r'^\*\*-[A-Z0-9]{6}-[ST]$').hasMatch(group),
+      'Check the bank sender.',
+    );
+    if (enabled) {
+      await db.insert('sms_links', {
+        'sender': group,
+        'suffix': suffix,
+        'account': account,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    } else {
+      await db.delete(
+        'sms_links',
+        where: 'sender=? AND suffix=? AND account=?',
+        whereArgs: [group, suffix, account],
+      );
+    }
+  }
 
   Future<List<RowData>> matches(
     RowData row, {
@@ -52,8 +150,17 @@ class SmsStore {
     final args = [row['account'], row['type'], row['cents']];
     final recorded = await tx.rawQuery(
       """SELECT id,title,transaction_timestamp,'ledger' kind FROM transactions
-        WHERE account_id=? AND type=? AND ROUND(amount*100)=? AND transaction_timestamp>=? AND transaction_timestamp<? LIMIT 10""",
-      [...args, from.millisecondsSinceEpoch, until.millisecondsSinceEpoch],
+        WHERE account_id=? AND type=? AND ROUND(amount*100)=? AND transaction_timestamp>=? AND transaction_timestamp<?
+        AND (?='' OR NOT EXISTS(SELECT 1 FROM sms_entries e WHERE e.ledger=transactions.id
+          AND e.reference<>'' AND e.reference<>?))
+        LIMIT 10""",
+      [
+        ...args,
+        from.millisecondsSinceEpoch,
+        until.millisecondsSinceEpoch,
+        row['reference'],
+        row['reference'],
+      ],
     );
     final due = await tx.rawQuery(
       """SELECT s.*,o.due,o.amount actual,'recurring' kind FROM schedules s JOIN occurrences o ON s.id=o.schedule

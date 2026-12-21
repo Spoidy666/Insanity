@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../Pages/loans_page.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../Bloc/recurring.dart';
@@ -21,6 +22,7 @@ import '../Widgets/Transaction/transaction_controls.dart';
 import '../Widgets/Transaction/release_sheet.dart';
 
 part 'sms_entry_forms.dart';
+part 'sms_history.dart';
 
 const _modes = {'off': 'Disabled', 'assist': 'Assisted', 'auto': 'Automatic'};
 const _notes = {'short': 'Condensed', 'full': 'Full SMS', 'none': 'No notes'};
@@ -162,6 +164,8 @@ class _SmsEntryPageState extends State<SmsEntryPage>
   List<RowData> links = [], merchants = [], entries = [];
   String section = 'pending';
   int limit = 20, revision = 0;
+  bool pendingFirst = false;
+  int days = 0, bytes = 0;
 
   @override
   void initState() {
@@ -198,6 +202,8 @@ class _SmsEntryPageState extends State<SmsEntryPage>
       if (ok && waiting != null) await setMode(waiting);
       final db = ledgerDatabase;
       final settings = (await db.query('sms_options')).single;
+      final retention = (await db.query('sms_retention')).single;
+      final estimate = await _store.historyBytes();
       final totals = await db.rawQuery(
         'SELECT state,COUNT(*) n FROM sms_entries GROUP BY state',
       );
@@ -214,7 +220,12 @@ class _SmsEntryPageState extends State<SmsEntryPage>
         allowed = ok;
         if (ok || waiting != null) permissionDenied = !ok;
         missed = failed;
+        if (options == null) {
+          pendingFirst = totals.any((r) => r['state'] == 'pending');
+        }
         options = settings;
+        days = retention['days'] as int;
+        bytes = estimate;
         error = null;
         counts = {for (final r in totals) r['state'] as String: r['n'] as int};
         links = accounts;
@@ -270,7 +281,7 @@ class _SmsEntryPageState extends State<SmsEntryPage>
         scrollable: true,
         title: Text(_modes[next]!),
         content: Text(
-          '$_privacy\n\n${next == "auto" ? "Recognized payments can change your ledger without review. SMS senders can be spoofed. Only link senders you trust." : "Review each detection before it changes your ledger."}',
+          '$_privacy\n\n${next == "auto" ? "Payments from linked senders, including personal UPI payments, can change your ledger without review. SMS senders can be spoofed. Only link senders you trust." : "Review each detection before it changes your ledger."}',
         ),
         actions: [
           TextButton(
@@ -294,7 +305,7 @@ class _SmsEntryPageState extends State<SmsEntryPage>
   }
 
   Future<void> edit(RowData row, bool mapping) async {
-    final cats = await getAllCategories();
+    final cats = await entryCategories();
     if (!mounted) return;
     final matches =
         mapping || row['currency'] != context.read<CurrencyCubit>().state.code
@@ -326,67 +337,70 @@ class _SmsEntryPageState extends State<SmsEntryPage>
       return const Center(child: CircularProgressIndicator());
     final mode = settings['mode'] as String;
     final total = counts[section] ?? 0;
+    final preferences = <Widget>[
+      SettingsPanel(
+        children: [
+          SettingsRow(
+            icon: Icons.sms_outlined,
+            title: 'Entry mode',
+            value: _modes[mode],
+            onTap: () => run(configure),
+          ),
+          SettingsRow(
+            icon: Icons.shield_outlined,
+            title: 'SMS permission',
+            value: allowed ? 'Granted' : 'Not granted',
+            onTap: !allowed ? () => run(configure) : null,
+          ),
+          SmsPermissionHelp(
+            allowed: allowed,
+            denied: permissionDenied,
+            openSettings: () =>
+                run(() => reminders.invokeMethod<void>('smsAppInfo')),
+          ),
+          SettingsRow(
+            icon: Icons.notes_outlined,
+            title: 'Transaction notes',
+            value: _notes[settings['notes']],
+            onTap: () => run(() async {
+              final v = await chooseOption(
+                context,
+                title: 'Transaction notes',
+                selected: settings['notes'] as String,
+                choices: _notes,
+              );
+              if (v != null) await _store.option('notes', v);
+            }),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Text(
+        mode == 'off'
+            ? 'SMS detection is off. Choose Assisted to review each payment first.'
+            : !allowed
+            ? 'Detection paused. Grant permission to receive new messages.'
+            : mode == 'auto'
+            ? 'Payments from linked accounts can post automatically. Unknown payees use Uncategorised. Check uncertain entries below.'
+            : 'Approve individual payments before they affect your balances.',
+        style: AppType.tileSubtitle,
+      ),
+      if (missed)
+        TextButton(
+          onPressed: () =>
+              run(() => reminders.invokeMethod<void>('smsDismiss')),
+          child: const Text(
+            'A message could not be processed. Check your ledger. Dismiss',
+          ),
+        ),
+    ];
     return RefreshIndicator(
       onRefresh: load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 120),
         children: [
-          SettingsPanel(
-            children: [
-              SettingsRow(
-                icon: Icons.sms_outlined,
-                title: 'Entry mode',
-                value: _modes[mode],
-                onTap: () => run(configure),
-              ),
-              SettingsRow(
-                icon: Icons.shield_outlined,
-                title: 'SMS permission',
-                value: allowed ? 'Granted' : 'Not granted',
-                onTap: !allowed ? () => run(configure) : null,
-              ),
-              SmsPermissionHelp(
-                allowed: allowed,
-                denied: permissionDenied,
-                openSettings: () =>
-                    run(() => reminders.invokeMethod<void>('smsAppInfo')),
-              ),
-              SettingsRow(
-                icon: Icons.notes_outlined,
-                title: 'Transaction notes',
-                value: _notes[settings['notes']],
-                onTap: () => run(() async {
-                  final v = await chooseOption(
-                    context,
-                    title: 'Transaction notes',
-                    selected: settings['notes'] as String,
-                    choices: _notes,
-                  );
-                  if (v != null) await _store.option('notes', v);
-                }),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            mode == 'off'
-                ? 'SMS detection is off. Choose Assisted to review each payment first.'
-                : !allowed
-                ? 'Detection paused. Grant permission to receive new messages.'
-                : mode == 'auto'
-                ? 'Only recognized payments from linked accounts can post automatically. Check uncertain entries below.'
-                : 'Approve individual payments before they affect your balances.',
-            style: AppType.tileSubtitle,
-          ),
-          if (missed)
-            TextButton(
-              onPressed: () =>
-                  run(() => reminders.invokeMethod<void>('smsDismiss')),
-              child: const Text(
-                'A message could not be processed. Check your ledger. Dismiss',
-              ),
-            ),
+          if (!pendingFirst) ...preferences,
           const SettingsHeading('Detected transactions'),
           SettingsPanel(
             children: [
@@ -430,8 +444,7 @@ class _SmsEntryPageState extends State<SmsEntryPage>
                 [
                   '${row['currency']} ${((row['cents'] as int) / 100).toStringAsFixed(2)} · ${DateFormat.yMMMd().format(DateTime.fromMillisecondsSinceEpoch(row['at'] as int))}',
                   _senderLabel(row),
-                  if (section == 'pending' && row['reason'] != '')
-                    row['reason'] as String,
+                  if (row['reason'] != '') "Review reason: ${row['reason']}",
                   if ((section == 'approved' || section == 'automatic') &&
                       row['ledger'] == null)
                     'Ledger entry removed',
@@ -439,7 +452,14 @@ class _SmsEntryPageState extends State<SmsEntryPage>
               ),
               trailing: section == 'pending'
                   ? const Icon(Icons.chevron_right)
-                  : null,
+                  : IconButton(
+                      tooltip: 'Delete history entry',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => clearHistory(
+                        SmsClear.processed,
+                        id: row['id'] as String,
+                      ),
+                    ),
               onTap: section == 'pending' ? () => edit(row, false) : null,
             ),
           if (entries.length < total)
@@ -450,31 +470,11 @@ class _SmsEntryPageState extends State<SmsEntryPage>
               },
               child: const Text('Show more'),
             ),
+          if (pendingFirst) ...preferences,
           const SettingsHeading('Account identification'),
           SettingsPanel(
             children: [
-              for (final link in links)
-                ListTile(
-                  title: Text(
-                    activeAccounts[link['account']] ?? 'Unavailable account',
-                  ),
-                  subtitle: Text("${link['sender']} · XX${link['suffix']}"),
-                  trailing: IconButton(
-                    tooltip: 'Remove link',
-                    icon: const Icon(Icons.link_off),
-                    onPressed: () => run(() async {
-                      await ledgerDatabase.delete(
-                        'sms_links',
-                        where: 'account=? AND sender=? AND suffix=?',
-                        whereArgs: [
-                          link['account'],
-                          link['sender'],
-                          link['suffix'],
-                        ],
-                      );
-                    }),
-                  ),
-                ),
+              ...bankGroups(),
               SettingsRow(
                 title: 'Link bank account',
                 icon: Icons.add,
@@ -502,6 +502,8 @@ class _SmsEntryPageState extends State<SmsEntryPage>
                   ),
               ],
             ),
+          const SettingsHeading('History & storage'),
+          historyPanel(),
           const SettingsHeading('Privacy'),
           const Text(_privacy, style: AppType.tileSubtitle),
           const SizedBox(height: 8),

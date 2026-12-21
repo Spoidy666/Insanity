@@ -1,3 +1,4 @@
+import '../sms_review_alerts.dart';
 import 'package:spring_autumn/Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Theme/app_type.dart';
 import '../../Theme/theme.dart';
@@ -119,16 +120,23 @@ class CustomDrawer extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(
+                            name: 'Debts & Loans',
+                            i: Icons.handshake_outlined,
+                            onTap: () => onOverlayNavigate(OverlayPage.loans),
+                            isActive: activeOverlay == OverlayPage.loans,
+                          ),
+                          const SizedBox(height: 10),
+                          CustomDrawerButton(
                             name: "Graphs",
                             onTap: () {
                               onOverlayNavigate(OverlayPage.graphs);
                             },
                             isActive: activeOverlay == OverlayPage.graphs,
-                            i: Iconsax.status,
+                            i: Icons.donut_large_rounded,
                           ),
                           const SizedBox(height: 10),
                           CustomDrawerButton(
-                            name: "Convertion",
+                            name: "Converter",
                             onTap: () =>
                                 onOverlayNavigate(OverlayPage.converter),
                             isActive: activeOverlay == OverlayPage.converter,
@@ -170,12 +178,14 @@ class CustomDrawer extends StatelessWidget {
 
                   SizedBox(
                     width: double.infinity,
-                    child: CustomIconButtonOne(
-                      isActive: activeOverlay == OverlayPage.settings,
-                      icon: Iconsax.setting_24,
-                      onTap: () {
-                        onOverlayNavigate(OverlayPage.settings);
-                      },
+                    child: SmsReviewBadge(
+                      child: CustomIconButtonOne(
+                        isActive: activeOverlay == OverlayPage.settings,
+                        icon: Iconsax.setting_24,
+                        onTap: () {
+                          onOverlayNavigate(OverlayPage.settings);
+                        },
+                      ),
                     ),
                   ),
 
@@ -238,6 +248,10 @@ class DrawerScaffoldState extends State<DrawerScaffold>
   }
 
   void toggleDrawer() => _settle(!_targetOpen);
+
+  void closeDrawer() {
+    if (_targetOpen) _settle(false);
+  }
 
   void _settle(bool open, [double velocity = 0]) {
     _interrupted = false;

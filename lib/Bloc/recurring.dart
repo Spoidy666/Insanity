@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../Database/database_helper.dart';
+import '../Database/loan_store.dart';
 import '../Database/recurring_store.dart';
 import '../Database/savings_store.dart';
 import '../Model/savings.dart';
@@ -97,6 +98,20 @@ Future<void> checkAlerts() async {
     );
   }
 
+  for (final loan in await LoanStore(ledgerDatabase).all()) {
+    final due = loan.nextDue;
+    if (loan.row['remind'] != 1 ||
+        due == null ||
+        daysBetween(today, due) > lead)
+      continue;
+    await send(
+      'loans',
+      'loan/${loan.id}',
+      iso(due),
+      loan.lent ? 'Repayment expected' : 'Repayment due',
+      'Check Debts & Loans for the payment due ${iso(due)}.',
+    );
+  }
   for (final row in remindersDue(await recurring.timeline(), today, lead)) {
     final pending = row['state'] != 'upcoming';
     await send(

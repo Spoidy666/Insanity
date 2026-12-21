@@ -16,7 +16,8 @@ import '../../Theme/theme.dart';
 import '../../Model/transaction_model.dart';
 
 class HomeBalanceContainer extends StatefulWidget {
-  const HomeBalanceContainer({super.key});
+  const HomeBalanceContainer({super.key, this.preview = false});
+  final bool preview;
   @override
   State<HomeBalanceContainer> createState() => _HomeBalanceContainerState();
 }
@@ -38,6 +39,306 @@ class _HomeBalanceContainerState extends State<HomeBalanceContainer> {
         .select<CurrencyCubit, AppCurrency>((b) => b.state)
         .moneyFormat();
     final now = DateTime.now();
+    Widget render(Overview? overview, TransactionLoaded state) {
+      final opening = widget.preview ? 0.0 : openingTotal;
+      final reserved = (overview?.reserved ?? 0) / 100;
+      final available = p[Option.funds] == 'Available';
+      final total = overview != null
+          ? overview.total / 100
+          : opening + state.cash + state.card + state.upi;
+      final showMonthly = p.enabled(Option.monthly),
+          showInsights = p.enabled(Option.insights);
+      final summary =
+          !widget.preview && !hidden && (showMonthly || showInsights)
+          ? context.read<TransactionBloc>().summary(
+              scopeFor(null, DateFilter(now, DateFilterMode.month)),
+            )
+          : null;
+      return FutureBuilder<MonthSummary>(
+        future: summary,
+        initialData: widget.preview
+            ? (
+                income: 15000.0,
+                expense: 125.0,
+                largest: 125.0,
+                days: <int, double>{},
+              )
+            : null,
+        builder: (context, snapshot) {
+          final data = snapshot.data;
+          String money(double? value) => hidden
+              ? '••••'
+              : value == null
+              ? '—'
+              : formatter.format(value);
+          Widget metric(String label, double? value, {Color? color}) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: AppType.tileSubtitle.copyWith(color: c.onSurfaceVariant),
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  money(value),
+                  style: AppType.tileTitle.copyWith(
+                    color: color ?? c.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          );
+          return Column(
+            children: [
+              Container(
+                margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                padding: EdgeInsets.symmetric(
+                  horizontal: modern ? 16 : 4,
+                  vertical: modern ? 7 : 0,
+                ),
+                decoration: modern
+                    ? BoxDecoration(
+                        borderRadius: BorderRadius.circular(radius),
+                        color: Theme.of(context).colorScheme.surfaceContainer,
+                      )
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                InkWell(
+                                  onTap: canExpand
+                                      ? () =>
+                                            setState(() => expanded = !expanded)
+                                      : null,
+                                  child: Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          available
+                                              ? reserved == 0
+                                                    ? 'Remaining Balance'
+                                                    : 'Available balance'
+                                              : 'Total balance',
+                                          style: AppType.tileTitle,
+                                        ),
+                                      ),
+                                      if (canExpand)
+                                        AnimatedRotation(
+                                          turns: expanded ? .5 : 0,
+                                          duration: Motion.page(context),
+                                          child: const Icon(
+                                            Icons.keyboard_arrow_down,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onDoubleTap: () =>
+                                      setState(() => hidden = !hidden),
+                                  onTap: canExpand
+                                      ? () =>
+                                            setState(() => expanded = !expanded)
+                                      : null,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: hidden
+                                        ? const Text(
+                                            '••••',
+                                            style: TextStyle(
+                                              fontSize: AppType.balance,
+                                            ),
+                                          )
+                                        : _amount(
+                                            available
+                                                ? total - reserved
+                                                : total,
+                                            formatter,
+                                            AppType.balance,
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: hidden ? 'Show balance' : 'Hide balance',
+                          onPressed: () => setState(() => hidden = !hidden),
+                          icon: Icon(
+                            hidden
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: c.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (!hidden && reserved > 0 && p.enabled(Option.allocation))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            Expanded(child: metric('In savings', reserved)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: metric(
+                                available
+                                    ? 'Total balance'
+                                    : 'Available balance',
+                                available ? total : total - reserved,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    AnimatedSize(
+                      duration: Motion.page(context),
+                      alignment: Alignment.topCenter,
+                      curve: Motion.ease,
+                      child: visible && !hidden
+                          ? Column(
+                              children: [
+                                if (p[Option.breakdownSource] == 'Account' &&
+                                    overview != null) ...[
+                                  for (final a in overview.accounts)
+                                    if (!a.archived)
+                                      _methodRow(
+                                        a.name,
+                                        (available ? a.available : a.balance) /
+                                            100,
+                                        formatter,
+                                      ),
+                                ] else ...[
+                                  if (opening != 0)
+                                    _methodRow(
+                                      'Opening balances',
+                                      opening,
+                                      formatter,
+                                    ),
+                                  _methodRow('Cash', state.cash, formatter),
+                                  _methodRow('Card', state.card, formatter),
+                                  _methodRow('UPI', state.upi, formatter),
+                                ],
+                              ],
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    if (showMonthly) ...[
+                      SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: metric(
+                              'Income · ${DateFormat.MMM().format(now)}',
+                              data?.income,
+                              color: c.income,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: metric(
+                              'Expenses · ${DateFormat.MMM().format(now)}',
+                              data?.expense,
+                              color: c.expense,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (showInsights)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                  child: Row(
+                    children: [
+                      for (final item in <(String, double?)>[
+                        (
+                          'Monthly net',
+                          data == null ? null : data.income - data.expense,
+                        ),
+                        (
+                          'Daily average',
+                          data == null ? null : data.expense / now.day,
+                        ),
+                        ('Largest expense', data?.largest),
+                      ])
+                        Container(
+                          margin: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 134,
+                            maxWidth: 204,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surfaceContainer,
+                            borderRadius: BorderRadius.circular(radius),
+                          ),
+                          child: metric(item.$1, item.$2),
+                        ),
+                    ],
+                  ),
+                ),
+              if (snapshot.hasError && !hidden && (showMonthly || showInsights))
+                IconButton(
+                  tooltip: 'Retry monthly summary',
+                  onPressed: () => setState(() {}),
+                  icon: const Icon(Icons.refresh),
+                ),
+            ],
+          );
+        },
+      );
+    }
+
+    if (widget.preview) {
+      return render(
+        Overview(
+          const [
+            Account('cash', 'Cash', 'cash', AccountKind.cash, 37500, 0, 0),
+            Account(
+              'bank',
+              'Bank',
+              'bank',
+              AccountKind.bank,
+              1450000,
+              300000,
+              0,
+            ),
+          ],
+          const [],
+          const {},
+          const {},
+          now,
+        ),
+        TransactionLoaded((
+          cash: 375,
+          card: 12500,
+          upi: 2000,
+          income: 15000,
+          expense: 125,
+        ), const {}),
+      );
+    }
     final savings = context.watch<SavingsCubit?>();
     return FutureBuilder<Overview>(
       future: savings?.state,
@@ -50,299 +351,11 @@ class _HomeBalanceContainerState extends State<HomeBalanceContainer> {
                 )
               : const SizedBox(height: 110);
         }
-        final reserved = (overview.data?.reserved ?? 0) / 100;
-        final available = p[Option.funds] == 'Available';
         return BlocBuilder<TransactionBloc, TransactionState>(
           builder: (context, state) {
             if (state is! TransactionLoaded || state.refreshFailed)
               return const SizedBox.shrink();
-            final total = overview.hasData
-                ? overview.requireData.total / 100
-                : openingTotal + state.cash + state.card + state.upi;
-            final showMonthly = p.enabled(Option.monthly),
-                showInsights = p.enabled(Option.insights);
-            final summary = !hidden && (showMonthly || showInsights)
-                ? context.read<TransactionBloc>().summary(
-                    scopeFor(null, DateFilter(now, DateFilterMode.month)),
-                  )
-                : null;
-            return FutureBuilder<MonthSummary>(
-              future: summary,
-              builder: (context, snapshot) {
-                final data = snapshot.data;
-                String money(double? value) => hidden
-                    ? '••••'
-                    : value == null
-                    ? '—'
-                    : formatter.format(value);
-                Widget metric(String label, double? value, {Color? color}) =>
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          label,
-                          style: AppType.tileSubtitle.copyWith(
-                            color: c.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            money(value),
-                            style: AppType.tileTitle.copyWith(
-                              color: color ?? c.onSurface,
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                return Column(
-                  children: [
-                    Container(
-                      margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: modern ? 16 : 4,
-                        vertical: modern ? 7 : 0,
-                      ),
-                      decoration: modern
-                          ? BoxDecoration(
-                              borderRadius: BorderRadius.circular(radius),
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainer,
-                            )
-                          : null,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      InkWell(
-                                        onTap: canExpand
-                                            ? () => setState(
-                                                () => expanded = !expanded,
-                                              )
-                                            : null,
-                                        child: Row(
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                available
-                                                    ? reserved == 0
-                                                          ? 'Remaining Balance'
-                                                          : 'Available balance'
-                                                    : 'Total balance',
-                                                style: AppType.tileTitle,
-                                              ),
-                                            ),
-                                            if (canExpand)
-                                              AnimatedRotation(
-                                                turns: expanded ? .5 : 0,
-                                                duration: Motion.page(context),
-                                                child: const Icon(
-                                                  Icons.keyboard_arrow_down,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                      GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onDoubleTap: () =>
-                                            setState(() => hidden = !hidden),
-                                        onTap: canExpand
-                                            ? () => setState(
-                                                () => expanded = !expanded,
-                                              )
-                                            : null,
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: hidden
-                                              ? const Text(
-                                                  '••••',
-                                                  style: TextStyle(
-                                                    fontSize: AppType.balance,
-                                                  ),
-                                                )
-                                              : _amount(
-                                                  available
-                                                      ? total - reserved
-                                                      : total,
-                                                  formatter,
-                                                  AppType.balance,
-                                                ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: hidden
-                                    ? 'Show balance'
-                                    : 'Hide balance',
-                                onPressed: () =>
-                                    setState(() => hidden = !hidden),
-                                icon: Icon(
-                                  hidden
-                                      ? Icons.visibility_off_outlined
-                                      : Icons.visibility_outlined,
-                                  color: c.onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (!hidden &&
-                              reserved > 0 &&
-                              p.enabled(Option.allocation))
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: metric('In savings', reserved),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: metric(
-                                      available
-                                          ? 'Total balance'
-                                          : 'Available balance',
-                                      available ? total : total - reserved,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          AnimatedSize(
-                            duration: Motion.page(context),
-                            alignment: Alignment.topCenter,
-                            curve: Motion.ease,
-                            child: visible && !hidden
-                                ? Column(
-                                    children: [
-                                      if (p[Option.breakdownSource] ==
-                                              'Account' &&
-                                          overview.hasData) ...[
-                                        for (final a
-                                            in overview.requireData.accounts)
-                                          if (!a.archived)
-                                            _methodRow(
-                                              a.name,
-                                              (available
-                                                      ? a.available
-                                                      : a.balance) /
-                                                  100,
-                                              formatter,
-                                            ),
-                                      ] else ...[
-                                        if (openingTotal != 0)
-                                          _methodRow(
-                                            'Opening balances',
-                                            openingTotal,
-                                            formatter,
-                                          ),
-                                        _methodRow(
-                                          'Cash',
-                                          state.cash,
-                                          formatter,
-                                        ),
-                                        _methodRow(
-                                          'Card',
-                                          state.card,
-                                          formatter,
-                                        ),
-                                        _methodRow('UPI', state.upi, formatter),
-                                      ],
-                                    ],
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          if (showMonthly) ...[
-                            SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: metric(
-                                    'Income · ${DateFormat.MMM().format(now)}',
-                                    data?.income,
-                                    color: c.income,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: metric(
-                                    'Expenses · ${DateFormat.MMM().format(now)}',
-                                    data?.expense,
-                                    color: c.expense,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (showInsights)
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                        child: Row(
-                          children: [
-                            for (final item in <(String, double?)>[
-                              (
-                                'Monthly net',
-                                data == null
-                                    ? null
-                                    : data.income - data.expense,
-                              ),
-                              (
-                                'Daily average',
-                                data == null ? null : data.expense / now.day,
-                              ),
-                              ('Largest expense', data?.largest),
-                            ])
-                              Container(
-                                margin: const EdgeInsets.only(right: 8),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                constraints: const BoxConstraints(
-                                  minWidth: 134,
-                                  maxWidth: 204,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: c.surfaceContainer,
-                                  borderRadius: BorderRadius.circular(radius),
-                                ),
-                                child: metric(item.$1, item.$2),
-                              ),
-                          ],
-                        ),
-                      ),
-                    if (snapshot.hasError &&
-                        !hidden &&
-                        (showMonthly || showInsights))
-                      IconButton(
-                        tooltip: 'Retry monthly summary',
-                        onPressed: () => setState(() {}),
-                        icon: const Icon(Icons.refresh),
-                      ),
-                  ],
-                );
-              },
-            );
+            return render(overview.data, state);
           },
         );
       },

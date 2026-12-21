@@ -57,7 +57,7 @@ Future<void> _sync(BuildContext context, {bool changed = false}) async {
 Future<void> showSchedule(BuildContext context, {RowData? schedule}) async {
   late final List<Map<String, Object?>> cats;
   try {
-    cats = await getAllCategories();
+    cats = await entryCategories();
   } catch (e) {
     if (context.mounted) _error(context, e);
     return;

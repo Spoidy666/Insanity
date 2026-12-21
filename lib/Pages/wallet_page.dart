@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import '../Widgets/Transaction/smart_period.dart';
 import '../Model/transaction_model.dart';
 import 'ledger_page.dart';
 
-final walletFilterNotifier = ValueNotifier<DateFilter?>(null);
+final walletFilterNotifier = SmartFilter();
 
 class WalletPage extends StatelessWidget {
   const WalletPage({super.key, this.query});

@@ -4,8 +4,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spring_autumn/Bloc/currency/currency_cubit.dart';
 import 'package:spring_autumn/Settings/sms_entry_page.dart';
+import 'package:spring_autumn/Database/sms_store.dart';
 
 void main() {
+  test('Only matching bank headers share a prefix group', () {
+    expect(smsSenderGroup('JD-KELBNK-S'), '**-KELBNK-S');
+    expect(smsSenderGroup('CP-KELBNK-S'), smsSenderGroup('JX-KELBNK-S'));
+    expect(smsSenderGroup('CP-KELBNK-T'), isNot(smsSenderGroup('JD-KELBNK-S')));
+    for (final s in [
+      'CP-KELBNK-P',
+      'KELBNK',
+      '00-KELBNK-S',
+      'AX-BANK',
+      '+911234567890',
+    ]) {
+      expect(smsSenderGroup(s), s);
+    }
+  });
   setUp(() => SharedPreferences.setMockInitialValues({}));
   Widget host(Widget widget) => BlocProvider(
     create: (_) => CurrencyCubit(),

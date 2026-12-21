@@ -1,10 +1,8 @@
 import 'package:spring_autumn/Widgets/Custom/custom_button_one.dart';
-import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../Bloc/transactions/transaction_bloc.dart';
 import '../../Bloc/transactions/transaction_state.dart';
-import '../../Bloc/Settings/customization.dart';
 
 class ChartData<T> extends StatefulWidget {
   const ChartData({
@@ -24,6 +22,8 @@ class _ChartDataState<T> extends State<ChartData<T>>
     with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
+  // Keep the old axis labels and data together until the new series arrives.
+  Widget Function(BuildContext, T, Map<String, String>)? readyBuilder;
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -47,21 +47,13 @@ class _ChartDataState<T> extends State<ChartData<T>>
         // FutureBuilder retains the previous plot during a filter change.
         // Don't let its breakdown open against the newly selected period.
         final pending = snapshot.connectionState != ConnectionState.done;
-        final animate = context
-            .watchSection(Section.charts)
-            .enabled(Option.animateCharts);
+        if (!pending) readyBuilder = widget.builder;
+        final plot = readyBuilder ?? widget.builder;
         return IgnorePointer(
           ignoring: pending,
-          child: AnimatedOpacity(
-            opacity: pending ? .55 : 1,
-            duration: animate ? Motion.press(context) : Duration.zero,
-            child: Builder(
-              builder: (context) => widget.builder(
-                context,
-                snapshot.requireData,
-                state.categoryMap,
-              ),
-            ),
+          child: Builder(
+            builder: (context) =>
+                plot(context, snapshot.requireData, state.categoryMap),
           ),
         );
       },

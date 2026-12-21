@@ -1,15 +1,17 @@
 import '../Bloc/Settings/customization.dart';
 import 'package:spring_autumn/Theme/app_type.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_date_picker.dart';
+import '../Widgets/Transaction/ledger_filter_button.dart';
+import '../Database/ledger_queries.dart';
 import 'package:flutter/material.dart';
+import '../Widgets/Transaction/smart_period.dart';
 import 'package:spring_autumn/Model/transaction_model.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_bold_text.dart';
 import 'package:spring_autumn/Widgets/Cards/home_balance_container.dart';
 import 'package:spring_autumn/Widgets/Transaction/recent_transactions.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_scroll_physics.dart';
 
-final ValueNotifier<DateFilter?> selectedFilterNotifier =
-    ValueNotifier<DateFilter?>(null);
+final ValueNotifier<DateFilter?> selectedFilterNotifier = SmartFilter();
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.query});
@@ -21,6 +23,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage>
     with AutomaticKeepAliveClientMixin {
+  LedgerFilter advanced = const LedgerFilter();
   TransactionFilter filter = TransactionFilter.all;
   @override
   bool get wantKeepAlive => true;
@@ -36,16 +39,11 @@ class _HomePageState extends State<HomePage>
     final term = hasSearch ? widget.query! : '';
     final c = Theme.of(context).colorScheme;
     return Scaffold(
-      body: ValueListenableBuilder<DateFilter?>(
+      body: PeriodBuilder(
         valueListenable: selectedFilterNotifier,
         builder: (context, dateFilter, _) {
           return CustomScrollView(
-            key: PageStorageKey((
-              'home',
-              hasSearch,
-              dateFilter?.mode,
-              dateFilter?.date,
-            )),
+            key: PageStorageKey(('home', hasSearch, advanced)),
             physics: const BouncingScrollPhysicsModified(),
             slivers: [
               SliverToBoxAdapter(
@@ -58,8 +56,9 @@ class _HomePageState extends State<HomePage>
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Flexible(
+                          const Expanded(
                             child: FittedBox(
+                              alignment: Alignment.centerLeft,
                               fit: BoxFit.scaleDown,
                               child: CustomBoldText(
                                 text: "Transactions",
@@ -70,11 +69,18 @@ class _HomePageState extends State<HomePage>
 
                           Flexible(
                             flex: 2,
-                            child: DateFilterButton(
-                              filter: dateFilter,
-                              onChanged: (filter) =>
-                                  selectedFilterNotifier.value = filter,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: DateFilterButton(
+                                filter: dateFilter,
+                                onChanged: (filter) =>
+                                    selectedFilterNotifier.value = filter,
+                              ),
                             ),
+                          ),
+                          LedgerFilterButton(
+                            value: advanced,
+                            onChanged: (v) => setState(() => advanced = v),
                           ),
                         ],
                       ),
@@ -119,8 +125,9 @@ class _HomePageState extends State<HomePage>
               ),
 
               RecentTransactions(
-                key: ValueKey((active, term, dateFilter)),
+                key: ValueKey((active, term)),
                 search: term,
+                advanced: advanced,
                 filter: active,
                 dateFilter: dateFilter,
               ),

@@ -1,3 +1,5 @@
+import 'package:iconsax/iconsax.dart';
+import '../Widgets/Graphs/graph_layout.dart';
 import 'package:spring_autumn/Widgets/Custom/custom_toggle.dart';
 import 'customization_preview.dart';
 import 'package:spring_autumn/Widgets/Custom/settings_panel.dart';
@@ -91,7 +93,7 @@ class CustomizationPage extends StatelessWidget {
           SettingsPanel(
             children: [
               for (final (page, icon) in [
-                (OverlayPage.dashboard, Icons.home_outlined),
+                (OverlayPage.dashboard, Iconsax.home_2),
                 (OverlayPage.tiles, Icons.view_agenda_outlined),
                 (OverlayPage.charts, Icons.donut_large_rounded),
                 (OverlayPage.grouping, Icons.calendar_month_outlined),
@@ -128,6 +130,18 @@ class SectionPage extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 100),
       children: [
         if (short) preview,
+        if (section == Section.charts) ...[
+          SettingsPanel(
+            children: [
+              SettingsRow(
+                icon: Icons.tune_rounded,
+                title: 'Arrange graphs',
+                onTap: () => editGraphs(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
         if (section == Section.gestures)
           const Padding(
             padding: EdgeInsets.all(12),

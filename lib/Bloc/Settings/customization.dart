@@ -30,9 +30,14 @@ enum Option {
     'Account',
   ]),
   private(Section.home, 'Hide balance on startup', false),
+  period(Section.home, 'Default transaction period', 'Smart monthly', [
+    'Smart monthly',
+    'Current month',
+    'All time',
+  ]),
   filters(Section.home, 'Transaction filters', true),
   search(Section.home, 'Search button', true),
-  style(Section.tiles, 'Tile style', 'Individual', [
+  style(Section.tiles, 'Tile style', 'Grouped', [
     'Grouped',
     'Individual',
     'Minimal',
@@ -73,9 +78,13 @@ enum Option {
   dailyNet(Section.groups, 'Daily net amount', true),
   monthlyNet(Section.groups, 'Monthly net amount', true),
   relative(Section.groups, 'Relative dates', true),
-  collapse(Section.groups, 'Collapsible groups', false),
+  collapse(Section.groups, 'Collapsible groups', true),
   showCharts(Section.charts, 'Charts on Wallet and Expenses', true),
-  defaultChart(Section.charts, 'Default chart', 'Donut', ['Donut', 'Bars']),
+  defaultChart(Section.charts, 'Default chart', 'Donut', [
+    'Donut',
+    'Bars',
+    'Line',
+  ]),
   percentages(Section.charts, 'Show percentages', false),
   thickness(Section.charts, 'Donut thickness', 'Regular', [
     'Slim',
@@ -88,6 +97,7 @@ enum Option {
     'Earth',
   ]),
   animateCharts(Section.charts, 'Chart animations', true),
+  graphLayout(Section.charts, 'Graph layout', ''),
   left(Section.gestures, 'Swipe left', 'Delete', actions),
   right(Section.gestures, 'Swipe right', 'Edit', actions),
   hold(Section.gestures, 'Long press', 'Select', actions),
@@ -105,7 +115,9 @@ enum Option {
   final Object initial;
   final List<String> choices;
   final int maximum;
-  bool accepts(Object? v) => initial is bool
+  bool accepts(Object? v) => this == Option.graphLayout
+      ? v is String
+      : initial is bool
       ? v is bool
       : initial is int
       ? v is int && v >= 0 && v <= maximum
@@ -142,6 +154,7 @@ class Customization {
   );
 
   bool shows(Option o) => switch (o) {
+    Option.graphLayout => false,
     Option.shape || Option.color => enabled(Option.icons),
     Option.radius => this[Option.style] != 'Minimal',
     Option.dividers => this[Option.style] != 'Individual',

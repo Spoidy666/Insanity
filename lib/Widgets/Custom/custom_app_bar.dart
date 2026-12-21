@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../sms_review_alerts.dart';
 import '../../Theme/theme.dart';
 import 'package:spring_autumn/Theme/motion.dart';
 import 'package:flutter/material.dart';
@@ -89,7 +90,8 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
         if (!showBackButton && query == null)
           IconButton(
             onPressed: onSettingsTap ?? () {},
-            icon: Icon(Iconsax.setting_24, color: ink),
+            tooltip: 'Settings',
+            icon: SmsReviewBadge(child: Icon(Iconsax.setting_24, color: ink)),
           ),
       ],
     );
